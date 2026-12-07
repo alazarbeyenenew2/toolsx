@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>{{.Settings.Title}}</title>
+<style>
+  :root {
+    --ink: #1b2230; --muted: #5b6577; --faint: #8a93a3; --line: #dde2ea; --soft: #f5f7fa; --accent: #0f766e;
+    --critical: #7f1d1d; --high: #c2410c; --medium: #b7791f; --low: #2563eb; --info: #64748b;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #e9edf2; color: var(--ink); font: 10.5pt/1.55 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  .page { background: #fff; max-width: 210mm; margin: 12mm auto; padding: 18mm 18mm 16mm; box-shadow: 0 2px 18px rgba(0,0,0,.08); }
+  h1, h2, h3, h4, h5, h6 { color: var(--ink); line-height: 1.25; }
+  h2 { font-size: 17pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--accent); }
+  h3 { font-size: 13pt; margin: 6mm 0 2mm; }
+  h4 { font-size: 11pt; margin: 5mm 0 1.5mm; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+  h5, h6 { font-size: 10.5pt; margin: 4mm 0 1mm; }
+  p { margin: 0 0 2.5mm; }
+  a { color: var(--accent); word-break: break-all; }
+  code { font: 9pt/1.4 "JetBrains Mono", "SFMono-Regular", Consolas, monospace; background: var(--soft); padding: .5px 4px; border-radius: 3px; }
+  pre { font: 8.5pt/1.45 "JetBrains Mono", "SFMono-Regular", Consolas, monospace; background: #0f172a; color: #e2e8f0; padding: 3mm 4mm;
+        border-radius: 4px; white-space: pre-wrap; word-break: break-all; margin: 2mm 0 3mm; }
+  figure.shot { margin: 2mm 0 4mm; break-inside: avoid; }
+  figure.shot img { display: block; max-width: 100%; max-height: 180mm; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; }
+  figure.shot figcaption { font-size: 8.5pt; color: #64748b; margin-top: 1mm; }
+  li figure.shot { margin: 2mm 0 3mm; }
+  pre code { background: none; padding: 0; color: inherit; font: inherit; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.5pt; }
+  th, td { text-align: left; padding: 2mm 2.5mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; color: var(--muted); font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; }
+  ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
+  .sev { display: inline-block; min-width: 22mm; text-align: center; padding: .6mm 2.5mm; border-radius: 3px; color: #fff; font-size: 8.5pt; font-weight: 600; }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); } .sev-medium { background: var(--medium); }
+  .sev-low { background: var(--low); } .sev-info { background: var(--info); }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+  /* Cover */
+  .cover { min-height: 255mm; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .cover .band { background: #0f172a; color: #fff; padding: 22mm 18mm 16mm; }
+  .cover .class { display: inline-block; border: 1px solid #f59e0b; color: #fbbf24; font-size: 8.5pt; letter-spacing: .12em; text-transform: uppercase; padding: 1mm 3mm; border-radius: 2px; }
+  .cover h1 { color: #fff; font-size: 26pt; margin: 10mm 0 4mm; }
+  .cover .sub { color: #94a3b8; font-size: 12pt; }
+  .cover .meta { padding: 14mm 18mm; flex: 1; }
+  .cover .meta table td { border: 0; padding: 1.5mm 0; font-size: 10.5pt; }
+  .cover .meta table td:first-child { color: var(--muted); width: 45mm; }
+  .cover .risk { margin: 6mm 18mm 16mm; padding: 5mm 6mm; border-left: 4px solid var(--accent); background: var(--soft); }
+  /* Charts */
+  .bars { margin: 3mm 0 5mm; }
+  .bar { display: grid; grid-template-columns: 28mm 1fr 10mm; align-items: center; gap: 3mm; margin: 1.5mm 0; font-size: 9.5pt; }
+  .bar .track { background: var(--soft); border-radius: 3px; height: 5mm; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 3px; }
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; margin: 4mm 0; }
+  .tile { border: 1px solid var(--line); border-radius: 4px; padding: 3mm; text-align: center; }
+  .tile b { display: block; font-size: 18pt; line-height: 1.1; }
+  .tile span { font-size: 8pt; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  /* Findings */
+  .finding { border: 1px solid var(--line); border-radius: 5px; margin: 0 0 7mm; overflow: hidden; break-inside: auto; }
+  .finding .head { display: flex; align-items: center; gap: 3mm; padding: 3mm 4mm; border-bottom: 1px solid var(--line); background: var(--soft); }
+  .finding .head h3 { margin: 0; font-size: 12pt; flex: 1; }
+  .finding .ref { font: 600 9pt "JetBrains Mono", Consolas, monospace; color: var(--muted); }
+  .finding .body { padding: 2mm 5mm 3mm; }
+  .facts { display: grid; grid-template-columns: 34mm 1fr; gap: 1mm 4mm; margin: 2mm 0 1mm; font-size: 9.5pt; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; word-break: break-word; }
+  .toc a { color: var(--ink); text-decoration: none; } .toc li { margin: 1mm 0; }
+  .toc .dots { border-bottom: 1px dotted var(--faint); flex: 1; margin: 0 2mm 1.2mm; }
+  .toc li > div { display: flex; align-items: flex-end; }
+  footer.doc { margin-top: 8mm; padding-top: 3mm; border-top: 1px solid var(--line); font-size: 8pt; color: var(--faint); display: flex; justify-content: space-between; }
+  @page { size: A4; margin: 14mm 12mm; }
+  @media print {
+    body { background: #fff; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 0; }
+    .page + .page { break-before: page; }
+    .cover { min-height: 265mm; }
+    .finding { break-inside: avoid-page; }
+    pre { break-inside: auto; }
+    a { color: var(--ink); }
+  }
+</style>
+</head>
+<body>
+
+<section class="page cover">
+  <div class="band">
+    <span class="class">{{.Settings.Classification}}</span>
+    <h1>{{.Settings.Title}}</h1>
+    <div class="sub">Security Assessment Report{{if .Settings.Client}} · {{.Settings.Client}}{{end}}</div>
+  </div>
+  <div class="meta">
+    <table>
+      {{if .Settings.Client}}<tr><td>Prepared for</td><td>{{.Settings.Client}}</td></tr>{{end}}
+      {{if .Settings.PreparedBy}}<tr><td>Prepared by</td><td>{{.Settings.PreparedBy}}</td></tr>{{end}}
+      {{if or .Settings.StartDate .Settings.EndDate}}<tr><td>Assessment period</td><td>{{.Settings.StartDate}}{{if .Settings.EndDate}} – {{.Settings.EndDate}}{{end}}</td></tr>{{end}}
+      <tr><td>Report version</td><td>{{.Settings.Version}}</td></tr>
+      <tr><td>Report date</td><td>{{date .GeneratedAt}}</td></tr>
+      <tr><td>Project</td><td>{{.Project.Name}}</td></tr>
+    </table>
+  </div>
+  <div class="risk">
+    <strong>Overall risk: {{.OverallRisk}}</strong> — {{.Total}} finding{{if ne .Total 1}}s{{end}}:
+    {{range .SeverityRows}}{{if .Count}}<span class="sev sev-{{.Key}}" style="min-width:0;margin-left:1.5mm">{{.Count}} {{.Label}}</span>{{end}}{{end}}
+  </div>
+</section>
+
+<section class="page">
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li><div><a href="#summary">Executive summary</a><span class="dots"></span></div></li>
+    <li><div><a href="#scope">Scope and methodology</a><span class="dots"></span></div></li>
+    <li><div><a href="#rating">Risk rating</a><span class="dots"></span></div></li>
+    <li><div><a href="#overview">Summary of findings</a><span class="dots"></span></div></li>
+    <li><div><a href="#details">Detailed findings</a><span class="dots"></span></div>
+      <ol>{{range .Findings}}<li><div><a href="#{{.Ref}}">{{.Ref}} {{.Title}}</a><span class="dots"></span><span class="sev sev-{{.Severity}}" style="min-width:18mm">{{.SeverityLabel}}</span></div></li>{{end}}</ol>
+    </li>
+    <li><div><a href="#appendix">Appendix: discovery statistics</a><span class="dots"></span></div></li>
+  </ol>
+
+  <h2 id="summary" style="margin-top:10mm">1. Executive summary</h2>
+  {{md .AutoSummary}}
+  {{if .Settings.ExecutiveSummary}}{{md .Settings.ExecutiveSummary}}{{end}}
+  <div class="tiles">
+    {{range .SeverityRows}}<div class="tile"><b style="color:var(--{{.Key}})">{{.Count}}</b><span>{{.Label}}</span></div>{{end}}
+  </div>
+  <footer class="doc"><span>{{.Settings.Title}}</span><span>{{.Settings.Classification}}</span></footer>
+</section>
+
+<section class="page">
+  <h2 id="scope">2. Scope and methodology</h2>
+  <h4>Scope</h4>
+  {{if .Project.Scope}}<p>The following hosts were authorised for testing:</p>
+  <ul>{{range .Project.Scope}}<li><code>{{.}}</code></li>{{end}}</ul>{{else}}<p class="muted">The scope was limited to the target URLs listed below.</p>{{end}}
+  {{if .Project.Targets}}<p>Target URLs assessed:</p><ul>{{range .Project.Targets}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}
+  {{if .Settings.ScopeNotes}}{{md .Settings.ScopeNotes}}{{end}}
+  <h4>Methodology</h4>
+  {{md .Settings.Methodology}}
+
+  <h2 id="rating" style="margin-top:8mm">3. Risk rating</h2>
+  <p>Each finding is assigned a severity. Where a CVSS v3.1 base vector is provided, the score is calculated from it; the tester may adjust the severity to reflect business context.</p>
+  <table>
+    <thead><tr><th style="width:30mm">Severity</th><th style="width:26mm">CVSS range</th><th>Meaning</th></tr></thead>
+    <tbody>{{range .SeverityRows}}<tr><td><span class="sev sev-{{.Key}}">{{.Label}}</span></td><td>{{.Range}}</td><td>{{.Meaning}}</td></tr>{{end}}</tbody>
+  </table>
+  <footer class="doc"><span>{{.Settings.Title}}</span><span>{{.Settings.Classification}}</span></footer>
+</section>
+
+<section class="page">
+  <h2 id="overview">4. Summary of findings</h2>
+  <div class="bars">
+    {{$max := .Max}}{{range .SeverityRows}}<div class="bar"><span>{{.Label}}</span><div class="track"><div class="fill" style="width:{{pct .Count $max}}%;background:var(--{{.Key}})"></div></div><b>{{.Count}}</b></div>{{end}}
+  </div>
+  {{if .Findings}}
+  <table>
+    <thead><tr><th style="width:18mm">ID</th><th>Title</th><th style="width:28mm">Severity</th><th style="width:14mm">CVSS</th><th style="width:26mm">Status</th></tr></thead>
+    <tbody>{{range .Findings}}<tr><td><a href="#{{.Ref}}"><code>{{.Ref}}</code></a></td><td>{{.Title}}</td><td><span class="sev sev-{{.Severity}}">{{.SeverityLabel}}</span></td><td>{{score .CVSSScore}}</td><td>{{.StatusLabel}}</td></tr>{{end}}</tbody>
+  </table>
+  {{else}}<p class="muted">No findings were recorded.</p>{{end}}
+  <footer class="doc"><span>{{.Settings.Title}}</span><span>{{.Settings.Classification}}</span></footer>
+</section>
+
+{{if .Findings}}
+<section class="page">
+  <h2 id="details">5. Detailed findings</h2>
+  {{range .Findings}}
+  <article class="finding" id="{{.Ref}}">
+    <div class="head"><span class="ref">{{.Ref}}</span><h3>{{.Title}}</h3><span class="sev sev-{{.Severity}}">{{.SeverityLabel}}</span></div>
+    <div class="body">
+      <dl class="facts">
+        {{if .CVSSScore}}<dt>CVSS v3.1</dt><dd><strong>{{score .CVSSScore}}</strong> <code>{{.CVSSVector}}</code></dd>{{end}}
+        {{if .VulnType}}<dt>Vulnerability type</dt><dd>{{.VulnType}}</dd>{{end}}
+        {{if .CWE}}<dt>CWE</dt><dd>{{.CWE}}</dd>{{end}}
+        {{if .OWASP}}<dt>OWASP Top 10</dt><dd>{{.OWASP}}</dd>{{end}}
+        <dt>Status</dt><dd>{{.StatusLabel}}</dd>
+        {{if .AffectedList}}<dt>Affected</dt><dd>{{range .AffectedList}}<code>{{.}}</code><br>{{end}}</dd>{{end}}
+      </dl>
+      {{if .Description}}<h4>Description</h4>{{md .Description}}{{end}}
+      {{if .Impact}}<h4>Impact</h4>{{md .Impact}}{{end}}
+      {{if .PoC}}<h4>Steps to reproduce / proof of concept</h4>{{poc .PoC .Evidence}}{{end}}
+      {{if .EvidenceList}}<h4>Evidence</h4>
+        {{range $i, $e := .EvidenceList}}<p><strong>Evidence {{inc $i}}{{if $e.Title}}: {{$e.Title}}{{end}}</strong>{{if $e.Source}} <span class="faint">({{$e.Source}})</span>{{end}}</p>{{if eq $e.Kind "image"}}{{with imgsrc $e.Content}}<figure class="shot"><img src="{{.}}" alt="{{$e.Title}}"></figure>{{end}}{{else}}<pre>{{$e.Content}}</pre>{{end}}{{end}}
+      {{end}}
+      {{if .Remediation}}<h4>Remediation</h4>{{md .Remediation}}{{end}}
+      {{if .ReferenceList}}<h4>References</h4><ul>{{range .ReferenceList}}<li>{{md .}}</li>{{end}}</ul>{{end}}
+    </div>
+  </article>
+  {{end}}
+  <footer class="doc"><span>{{.Settings.Title}}</span><span>{{.Settings.Classification}}</span></footer>
+</section>
+{{end}}
+
+<section class="page">
+  <h2 id="appendix">Appendix: discovery statistics</h2>
+  <p>Inventory built during the assessment with the Web Security Workbench (spider, proxy and Repeater):</p>
+  <table>
+    <tbody>
+      <tr><td>Endpoints discovered</td><td>{{.Project.Endpoints}}</td></tr>
+      <tr><td>API endpoints</td><td>{{.Project.APIEndpoints}}</td></tr>
+      <tr><td>Web pages</td><td>{{.Project.Webpages}}</td></tr>
+      <tr><td>Spider scans</td><td>{{.Project.ScanCount}}</td></tr>
+    </tbody>
+  </table>
+  <p class="faint">Generated {{.GeneratedAt.Format "2006-01-02 15:04 UTC"}}. False-positive findings are excluded{{if not .Settings.IncludeFixed}}, as are findings marked fixed{{end}}.</p>
+  <footer class="doc"><span>{{.Settings.Title}}</span><span>{{.Settings.Classification}}</span></footer>
+</section>
+</body>
+</html>

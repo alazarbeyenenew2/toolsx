@@ -1,0 +1,53 @@
+# Web Security Testing Workbench — local stack.
+# Usage: cp .env.example .env && docker compose up --build
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: wsw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wsw}
+      POSTGRES_DB: wsw
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wsw -d wsw"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      WSW_SERVER_ADDR: 0.0.0.0:8090
+      WSW_SERVER_STATIC_DIR: /app/web
+      WSW_SERVER_ALLOWED_ORIGINS: http://localhost:8090,http://127.0.0.1:8090,http://localhost:5173
+      WSW_DATABASE_URL: postgres://wsw:${POSTGRES_PASSWORD:-wsw}@postgres:5432/wsw?sslmode=disable
+      WSW_AUTH_TOKEN: ${WSW_AUTH_TOKEN:?set WSW_AUTH_TOKEN in .env}
+      WSW_LOG_LEVEL: ${WSW_LOG_LEVEL:-info}
+      WSW_SPIDER_ALLOW_PRIVATE_NETWORKS: ${WSW_SPIDER_ALLOW_PRIVATE_NETWORKS:-false}
+      WSW_SPIDER_MAX_CONCURRENT_SCANS: ${WSW_SPIDER_MAX_CONCURRENT_SCANS:-3}
+      # Proxy CA (ca.key is 0600 and never served by the API).
+      WSW_PROXY_CA_DIR: /app/data/ca
+      # Interception proxy: listens on all container interfaces but is only
+      # published on the host's loopback (see ports), so it is not an open proxy.
+      WSW_PROXY_ADDR: 0.0.0.0:8081
+      WSW_PROXY_PUBLIC_ADDR: 127.0.0.1:${WSW_PROXY_PORT:-8081}
+    volumes:
+      - appdata:/app/data
+    extra_hosts:
+      # Lets scans reach services running on the Docker host (lab apps on
+      # your machine): use http://host.docker.internal:<port>/ as target.
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Bound to loopback: the workbench is a local tool, not a public service.
+      - "127.0.0.1:${WSW_PORT:-8090}:8090"
+      - "127.0.0.1:${WSW_PROXY_PORT:-8081}:8081"
+
+volumes:
+  pgdata:
+  appdata:

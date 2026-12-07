@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS scan_events;
+DROP TABLE IF EXISTS proxy_history;
+DROP TABLE IF EXISTS form_fields;
+DROP TABLE IF EXISTS forms;
+DROP TABLE IF EXISTS endpoint_parameters;
+DROP TABLE IF EXISTS endpoint_observations;
+DROP TABLE IF EXISTS endpoint_sources;
+DROP TABLE IF EXISTS endpoints;
+DROP TABLE IF EXISTS scans;
+DROP TABLE IF EXISTS project_scopes;
+DROP TABLE IF EXISTS projects;

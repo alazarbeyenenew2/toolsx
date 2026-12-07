@@ -1,0 +1,7 @@
+.env
+/bin/
+node_modules/
+frontend/dist/
+*.test
+coverage.out
+/data/
