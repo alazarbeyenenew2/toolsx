@@ -215,6 +215,8 @@ func run(cfgFile string) error {
 
 	apkSvc := apk.NewService(pool, cfg.APK.DataDir, cfg.APK.JadxPath)
 	pcapSvc := pcap.NewService(pool, cfg.PCAP.DataDir)
+	pcapSvc.SetLiveCapture(cfg.PCAP.LiveCapture)
+	defer pcapSvc.CloseLive()
 
 	srv := &http.Server{
 		Addr: cfg.Server.Addr,

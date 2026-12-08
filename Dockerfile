@@ -31,7 +31,10 @@ RUN apk add --no-cache unzip wget \
 # --- runtime ----------------------------------------------------------------
 FROM alpine:3.22
 # openjdk-jre-headless is required only by jadx; drop it with the jadx stage.
-RUN apk add --no-cache ca-certificates openjdk17-jre-headless && adduser -D -H -u 10001 wsw \
+# tcpdump backs the Packet Analyzer's live capture: it gets only cap_net_raw
+# (in Docker's default set) so the API itself can keep running unprivileged.
+RUN apk add --no-cache ca-certificates openjdk17-jre-headless tcpdump libcap-setcap \
+ && setcap cap_net_raw+eip /usr/bin/tcpdump && adduser -D -H -u 10001 wsw \
  && mkdir -p /app/data/apk /app/data/pcap && chown -R wsw:wsw /app/data && chmod 700 /app/data
 WORKDIR /app
 COPY --from=api /out/wsw-api /app/wsw-api

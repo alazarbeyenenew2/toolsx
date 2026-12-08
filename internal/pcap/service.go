@@ -53,10 +53,16 @@ type Service struct {
 	mu    sync.Mutex
 	cache map[uuid.UUID]*Traffic // small LRU-ish cache of decoded traffic
 	order []uuid.UUID
+
+	liveOn bool
+	liveMu sync.Mutex
+	live   map[uuid.UUID]*liveSession
 }
 
 func NewService(pool *pgxpool.Pool, dataDir string) *Service {
-	return &Service{pool: pool, dataDir: dataDir, cache: map[uuid.UUID]*Traffic{}}
+	s := &Service{pool: pool, dataDir: dataDir, cache: map[uuid.UUID]*Traffic{}, liveOn: true, live: map[uuid.UUID]*liveSession{}}
+	_ = os.RemoveAll(s.liveDir()) // partial captures from a previous run
+	return s
 }
 
 func (s *Service) capPath(id uuid.UUID) string { return filepath.Join(s.dataDir, id.String()+".pcap") }

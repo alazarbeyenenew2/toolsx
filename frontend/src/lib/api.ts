@@ -12,7 +12,7 @@ import type {
 import type {
   IntruderAttack, IntruderCreate, IntruderConfig, IntruderPreview, IntruderResult, IntruderResultFilter, IntruderResultRow,
 } from './intruderTypes'
-import type { PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
+import type { LiveEnv, LiveInfo, LiveOptions, LiveView, PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
 import { useAppStore } from '@/store/app'
 
 export class ApiError extends Error {
@@ -119,6 +119,16 @@ export const api = {
     }
     return res.blob()
   },
+
+  // Live capture
+  liveEnv: () => request<LiveEnv>('/capture/interfaces'),
+  listLive: (projectId: string) => request<{ items: LiveInfo[] }>(`/projects/${projectId}/capture`).then((r) => r.items),
+  startLive: (projectId: string, o: Partial<LiveOptions>) =>
+    request<LiveInfo>(`/projects/${projectId}/capture`, { method: 'POST', body: JSON.stringify(o) }),
+  getLive: (id: string, since: number) => request<LiveView>(`/capture/${id}?since=${since}`),
+  stopLive: (id: string) => request<LiveInfo>(`/capture/${id}/stop`, { method: 'POST' }),
+  snapshotLive: (id: string) => request<PcapCapture>(`/capture/${id}/snapshot`, { method: 'POST' }),
+  discardLive: (id: string) => request<void>(`/capture/${id}`, { method: 'DELETE' }),
 
   listTestItems: (projectId: string) => request<{ items: TestItem[] }>(`/projects/${projectId}/testbench`).then((r) => r.items),
   createTestItem: (projectId: string, body: TestItemCreate) =>

@@ -44,8 +44,14 @@ services:
       WSW_APK_JADX_PATH: ${WSW_APK_JADX_PATH:-/opt/jadx/bin/jadx}
       # Packet analyzer: uploaded captures + per-packet index (appdata volume).
       WSW_PCAP_DATA_DIR: /app/data/pcap
+      # Live capture sniffs this container's interfaces (its own traffic,
+      # including the proxy). Use `network_mode: host` to see the host's
+      # interfaces instead, or set false to turn the feature off.
+      WSW_PCAP_LIVE_CAPTURE: ${WSW_PCAP_LIVE_CAPTURE:-true}
     volumes:
       - appdata:/app/data
+    cap_add:
+      - NET_RAW # live packet capture (tcpdump)
     extra_hosts:
       # Lets scans reach services running on the Docker host (lab apps on
       # your machine): use http://host.docker.internal:<port>/ as target.

@@ -137,3 +137,70 @@ export interface PcapPacketDetail { packet: PcapPkt; layers: PcapLayer[] | null;
 
 export interface PcapChunk { dir: number; t: number; pkt: number; data: string /* base64 */ }
 export interface PcapStream { flow: number; chunks: PcapChunk[] | null; bytes_ab: number; bytes_ba: number; truncated: boolean; gaps: number }
+
+// --- live capture ----------------------------------------------------------
+
+export interface CaptureIface {
+  name: string
+  index: number
+  mtu: number
+  mac?: string
+  addrs: string[]
+  up: boolean
+  loopback: boolean
+}
+
+export interface LiveEnv {
+  enabled: boolean
+  interfaces: CaptureIface[]
+  native: boolean
+  tools: string[] | null
+  filter: boolean
+  hint?: string
+}
+
+export interface LiveOptions {
+  iface: string
+  promisc: boolean
+  filter: string
+  max_packets: number
+  max_seconds: number
+  max_mb: number
+  name: string
+}
+
+export interface LivePkt {
+  seq: number
+  t: number
+  src: string
+  dst: string
+  sp?: number
+  dp?: number
+  p: string
+  l: number
+  n: string
+}
+
+export interface LiveInfo {
+  id: string
+  project_id: string
+  name: string
+  options: LiveOptions
+  backend: string
+  link: string
+  status: 'running' | 'analyzing' | 'done' | 'error' | 'discarded'
+  error?: string
+  started_at: string
+  ended_at?: string
+  elapsed: number
+  packets: number
+  bytes: number
+  file_bytes: number
+  capture_id?: string
+  snapshots?: string[]
+  protocols: { name: string; packets: number; bytes: number }[]
+}
+
+export interface LiveView extends LiveInfo {
+  tail: LivePkt[]
+}

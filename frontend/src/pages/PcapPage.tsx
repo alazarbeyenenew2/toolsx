@@ -1,16 +1,17 @@
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Activity, AlertTriangle, ArrowRight, Download, Eye, EyeOff, FileDigit, Filter, Globe, KeyRound, ListTree, Network, Radar,
-  Server, ShieldAlert, Trash2, Upload, Waypoints, GitBranch, X, Info, Clock, Layers,
+  Server, ShieldAlert, Trash2, Upload, Waypoints, GitBranch, X, Info, Clock, Layers, Circle, Library, Radio,
 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { NoProject, PageHeader } from '@/pages/common'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
-import { useDeletePcap, usePcap, usePcapList, usePcapTraffic, useUploadPcap } from '@/lib/queries'
+import { useDeletePcap, useLiveList, usePcap, usePcapList, usePcapTraffic, useUploadPcap } from '@/lib/queries'
 import { useAppStore } from '@/store/app'
 import { api } from '@/lib/api'
-import { cn, formatBytes } from '@/lib/utils'
-import type { PcapCapture, PcapFlow, PcapHost, PcapInsight, PcapPkt, PcapResult } from '@/lib/pcapTypes'
+import { cn, formatBytes, relativeTime } from '@/lib/utils'
+import type { LiveInfo, PcapCapture, PcapFlow, PcapHost, PcapInsight, PcapPkt, PcapResult } from '@/lib/pcapTypes'
 import { compileFilter, FILTER_EXAMPLES, type FilterCtx } from '@/components/pcap/filter'
 import { FAMILY, familyOf, protoColor, SEVERITY_TONE, type Family } from '@/components/pcap/colors'
 import { NetworkMap, type MapSelection } from '@/components/pcap/NetworkMap'
@@ -19,75 +20,308 @@ import { StreamView } from '@/components/pcap/StreamView'
 import { PacketList } from '@/components/pcap/PacketList'
 import { AppRecordDetail, type AppSel } from '@/components/pcap/AppRecordDetail'
 import { SplitPane } from '@/components/layout/Resizable'
+import { LiveStartCard, LiveSession } from '@/components/pcap/Live'
+
+type WsTab = { kind: 'cap' | 'live'; id: string; name: string }
+type Upload = { key: number; name: string; status: 'queued' | 'busy' | 'done' | 'error'; error?: string }
+const tabKey = (t: { kind: string; id: string }) => `${t.kind}:${t.id}`
+const CAP_ACCEPT = '.pcap,.pcapng,.cap,.dmp'
+
+function loadTabs(projectId: string): { tabs: WsTab[]; active: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(`wsw.pcapTabs.${projectId}`) ?? '')
+    if (Array.isArray(v?.tabs)) return { tabs: v.tabs, active: typeof v.active === 'string' ? v.active : 'home' }
+  } catch { /* ignore */ }
+  return { tabs: [], active: 'home' }
+}
 
 export function PcapPage() {
   const projectId = useAppStore((s) => s.projectId)
+  if (!projectId) return <NoProject />
+  return <Workspace key={projectId} projectId={projectId} />
+}
+
+function Workspace({ projectId }: { projectId: string }) {
   const list = usePcapList(projectId)
+  const live = useLiveList(projectId)
   const upload = useUploadPcap(projectId)
   const del = useDeletePcap(projectId)
-  const [selected, setSelected] = useState('')
+  const qc = useQueryClient()
+  const [{ tabs, active }, setWs] = useState(() => loadTabs(projectId))
+  const [uploads, setUploads] = useState<Upload[]>([])
+  const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const pruned = useRef({ cap: false, live: false })
+  const queue = useRef(Promise.resolve())
+  const seq = useRef(0)
 
-  if (!projectId) return <NoProject />
-  const items = list.data ?? []
-  const activeId = items.some((c) => c.id === selected) ? selected : items[0]?.id ?? ''
+  useEffect(() => {
+    try { localStorage.setItem(`wsw.pcapTabs.${projectId}`, JSON.stringify({ tabs, active })) } catch { /* ignore */ }
+  }, [projectId, tabs, active])
 
-  const pick = (f: File | undefined) => {
-    if (!f) return
-    upload.mutate(f, { onSuccess: (c) => setSelected(c.id) })
+  // Drop tabs whose capture / live session no longer exists (first load only).
+  useEffect(() => {
+    if (list.data && !pruned.current.cap) {
+      pruned.current.cap = true
+      const ids = new Set(list.data.map((c) => c.id))
+      setWs((w) => ({ ...w, tabs: w.tabs.filter((t) => t.kind !== 'cap' || ids.has(t.id)) }))
+    }
+  }, [list.data])
+  useEffect(() => {
+    if (live.data && !pruned.current.live) {
+      pruned.current.live = true
+      const ids = new Set(live.data.map((l) => l.id))
+      setWs((w) => ({ ...w, tabs: w.tabs.filter((t) => t.kind !== 'live' || ids.has(t.id)) }))
+    }
+  }, [live.data])
+
+  const activeKey = active === 'home' || tabs.some((t) => tabKey(t) === active) ? active : 'home'
+  const open = (t: WsTab, focus = true) => setWs((w) => ({
+    tabs: w.tabs.some((x) => tabKey(x) === tabKey(t)) ? w.tabs : [...w.tabs, t],
+    active: focus ? tabKey(t) : w.active,
+  }))
+  const close = (key: string) => setWs((w) => {
+    const i = w.tabs.findIndex((t) => tabKey(t) === key)
+    const tabs = w.tabs.filter((t) => tabKey(t) !== key)
+    let active = w.active
+    if (active === key) active = tabs[Math.min(i, tabs.length - 1)] ? tabKey(tabs[Math.min(i, tabs.length - 1)]) : 'home'
+    return { tabs, active }
+  })
+  const replace = (key: string, t: WsTab) => setWs((w) => ({
+    tabs: w.tabs.some((x) => tabKey(x) === tabKey(t)) ? w.tabs.filter((x) => tabKey(x) !== key) : w.tabs.map((x) => (tabKey(x) === key ? t : x)),
+    active: w.active === key ? tabKey(t) : w.active,
+  }))
+  const setActive = (a: string) => setWs((w) => ({ ...w, active: a }))
+
+  const pickFiles = (files: FileList | File[] | null | undefined) => {
+    const arr = Array.from(files ?? [])
     if (fileRef.current) fileRef.current.value = ''
+    if (!arr.length) return
+    const focusFirst = arr.length === 1
+    for (const f of arr) {
+      const key = ++seq.current
+      setUploads((u) => [...u.filter((x) => x.status !== 'done'), { key, name: f.name, status: 'queued' }])
+      queue.current = queue.current.then(async () => {
+        setUploads((u) => u.map((x) => (x.key === key ? { ...x, status: 'busy' } : x)))
+        try {
+          const c = await upload.mutateAsync(f)
+          setUploads((u) => u.map((x) => (x.key === key ? { ...x, status: 'done' } : x)))
+          open({ kind: 'cap', id: c.id, name: c.file_name }, focusFirst)
+        } catch (e) {
+          setUploads((u) => u.map((x) => (x.key === key ? { ...x, status: 'error', error: (e as Error).message } : x)))
+        }
+      })
+    }
   }
 
+  const deleteCap = (id: string) => {
+    del.mutate(id)
+    close(`cap:${id}`)
+  }
+
+  const items = list.data ?? []
+  const sessions = live.data ?? []
+  const busyUploads = uploads.filter((u) => u.status === 'queued' || u.status === 'busy').length
+
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false) }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files) }}>
       <PageHeader
         title="Packet Analyzer"
-        subtitle="Replay pcap/pcapng captures as a live network map, dissect packets, follow streams and surface threats automatically."
+        subtitle="Open several pcap/pcapng captures side by side or record live from a server interface; dissect, map and hunt threats."
         actions={
           <>
-            <input ref={fileRef} type="file" accept=".pcap,.pcapng,.cap,.dmp" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-            <Button onClick={() => fileRef.current?.click()} disabled={upload.isPending}>
-              {upload.isPending ? <Spinner className="size-3.5" /> : <Upload />} Open capture
+            <input ref={fileRef} type="file" multiple accept={CAP_ACCEPT} className="hidden" onChange={(e) => pickFiles(e.target.files)} />
+            <Button variant="secondary" onClick={() => setActive('home')}><Radio className="text-bad" /> Live capture</Button>
+            <Button onClick={() => fileRef.current?.click()}>
+              {busyUploads ? <Spinner className="size-3.5" /> : <Upload />} Import captures
             </Button>
           </>
         }
       />
-      {items.length > 1 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-line bg-panel px-3 py-1.5">
-          {items.map((c) => (
-            <button key={c.id} onClick={() => setSelected(c.id)}
-              className={cn('flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-[11.5px]', c.id === activeId ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-elevated')}>
-              <FileDigit className="size-3.5" /> {c.file_name} <span className="text-faint">{c.packets.toLocaleString()} pkts</span>
-            </button>
-          ))}
+      <div className="flex items-stretch gap-0.5 overflow-x-auto border-b border-line bg-panel px-2 pt-1">
+        <WsTabButton active={activeKey === 'home'} onClick={() => setActive('home')} icon={<Library className="size-3.5" />}
+          label="Captures" extra={items.length ? String(items.length) : undefined} />
+        {tabs.map((t) => {
+          const k = tabKey(t)
+          const sess = t.kind === 'live' ? sessions.find((s) => s.id === t.id) : undefined
+          return (
+            <WsTabButton key={k} active={activeKey === k} onClick={() => setActive(k)} onClose={() => close(k)} title={t.name}
+              icon={t.kind === 'live'
+                ? <Circle className={cn('size-2.5 fill-current text-bad', (!sess || sess.status === 'running') && 'animate-pulse')} />
+                : <FileDigit className="size-3.5" />}
+              label={t.name} />
+          )
+        })}
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <div className={cn('h-full overflow-auto', activeKey !== 'home' && 'hidden')}>
+          <Home projectId={projectId} items={items} sessions={sessions} loading={list.isLoading} error={list.error}
+            uploads={uploads} openKeys={new Set(tabs.map(tabKey))} onFiles={pickFiles}
+            onClearUploads={() => setUploads((u) => u.filter((x) => x.status === 'queued' || x.status === 'busy'))}
+            onOpen={(c) => open({ kind: 'cap', id: c.id, name: c.file_name })}
+            onOpenLive={(l) => open({ kind: 'live', id: l.id, name: l.name })}
+            onDelete={deleteCap}
+            onStarted={(l) => { qc.invalidateQueries({ queryKey: ['live', projectId] }); open({ kind: 'live', id: l.id, name: l.name }) }} />
+        </div>
+        {tabs.map((t) => {
+          const k = tabKey(t)
+          return (
+            <div key={k} className={cn('h-full', activeKey !== k && 'hidden')}>
+              {t.kind === 'cap'
+                ? <CaptureView id={t.id} onDelete={() => deleteCap(t.id)} />
+                : <LiveSession id={t.id} active={activeKey === k}
+                    onCapture={(c, final) => final ? replace(k, { kind: 'cap', id: c.id, name: c.name }) : open({ kind: 'cap', id: c.id, name: c.name })}
+                    onClose={() => close(k)} />}
+            </div>
+          )
+        })}
+      </div>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center bg-bg/70 backdrop-blur-sm">
+          <div className="rounded-xl border-2 border-dashed border-accent bg-accent/5 px-10 py-8 text-[13px] text-fg">
+            <Upload className="mx-auto mb-2 size-6 text-accent" /> Drop captures to analyse — each opens in its own tab
+          </div>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {list.isLoading ? <div className="p-6"><Spinner /></div>
-          : list.error ? <div className="p-6"><ErrorState error={list.error} /></div>
-          : !activeId ? <div className="grid h-full place-items-center p-6"><Dropzone busy={upload.isPending} onFile={pick} /></div>
-          : <CaptureView key={activeId} id={activeId} onDelete={() => { del.mutate(activeId); setSelected('') }} />}
+    </div>
+  )
+}
+
+function WsTabButton({ active, onClick, onClose, icon, label, extra, title }: {
+  active: boolean; onClick: () => void; onClose?: () => void; icon: React.ReactNode; label: string; extra?: string; title?: string
+}) {
+  return (
+    <div role="tab" aria-selected={active} title={title} onClick={onClick}
+      onMouseDown={(e) => { if (e.button === 1 && onClose) { e.preventDefault(); onClose() } }}
+      className={cn('group flex max-w-[240px] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 py-1.5 text-[12px]',
+        active ? 'border-line bg-bg text-fg' : 'border-transparent text-muted hover:bg-elevated hover:text-fg')}>
+      {icon}
+      <span className="truncate">{label}</span>
+      {extra && <span className="text-[10.5px] text-faint">{extra}</span>}
+      {onClose && (
+        <button aria-label={`Close ${label}`} onClick={(e) => { e.stopPropagation(); onClose() }}
+          className={cn('-mr-1 rounded p-0.5 text-faint hover:bg-line hover:text-fg', !active && 'opacity-0 group-hover:opacity-100')}>
+          <X className="size-3" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Home({ projectId, items, sessions, loading, error, uploads, openKeys, onFiles, onClearUploads, onOpen, onOpenLive, onDelete, onStarted }: {
+  projectId: string
+  items: PcapCapture[]
+  sessions: LiveInfo[]
+  loading: boolean
+  error: unknown
+  uploads: Upload[]
+  openKeys: Set<string>
+  onFiles: (f: FileList | null) => void
+  onClearUploads: () => void
+  onOpen: (c: PcapCapture) => void
+  onOpenLive: (l: LiveInfo) => void
+  onDelete: (id: string) => void
+  onStarted: (l: LiveInfo) => void
+}) {
+  return (
+    <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <Dropzone onFiles={onFiles} busy={uploads.some((u) => u.status === 'busy')} />
+        {uploads.length > 0 && (
+          <Card>
+            <CardHeader title="Imports" icon={<Upload className="size-4" />}
+              actions={uploads.some((u) => u.status === 'done' || u.status === 'error') && <Button variant="ghost" size="xs" onClick={onClearUploads}>Clear</Button>} />
+            <div className="flex flex-col divide-y divide-line">
+              {uploads.map((u) => (
+                <div key={u.key} className="flex items-center gap-2 px-3 py-1.5 text-[12px]">
+                  {u.status === 'busy' ? <Spinner className="size-3.5" /> : u.status === 'error' ? <AlertTriangle className="size-3.5 text-bad" />
+                    : u.status === 'done' ? <FileDigit className="size-3.5 text-ok" /> : <Clock className="size-3.5 text-faint" />}
+                  <span className="truncate">{u.name}</span>
+                  <span className={cn('ml-auto shrink-0 text-[11px]', u.status === 'error' ? 'text-bad' : 'text-faint')}>
+                    {u.status === 'busy' ? 'uploading & analysing…' : u.status === 'error' ? u.error : u.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+        {sessions.length > 0 && (
+          <Card>
+            <CardHeader title="Live sessions" icon={<Radio className="size-4 text-bad" />} />
+            <div className="flex flex-col divide-y divide-line">
+              {sessions.map((l) => (
+                <button key={l.id} onClick={() => onOpenLive(l)} className="flex items-center gap-3 px-3 py-2 text-left text-[12px] hover:bg-elevated">
+                  <Circle className={cn('size-2.5 fill-current', l.status === 'running' ? 'animate-pulse text-bad' : l.status === 'error' ? 'text-bad' : 'text-faint')} />
+                  <span className="truncate font-medium">{l.name}</span>
+                  <span className="font-mono text-faint">{l.options.iface}</span>
+                  <span className="ml-auto shrink-0 text-faint">{l.packets.toLocaleString()} pkts · {formatBytes(l.bytes)} · {l.status}</span>
+                  {openKeys.has(`live:${l.id}`) && <Badge>open</Badge>}
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
+        <Card>
+          <CardHeader title="Stored captures" icon={<Layers className="size-4" />}
+            actions={<span className="text-[11px] text-faint">click to open in a tab · several can be open at once</span>} />
+          {loading ? <div className="p-4"><Spinner /></div> : error ? <div className="p-4"><ErrorState error={error} /></div> : items.length === 0 ? (
+            <p className="p-4 text-[12px] text-muted">No captures yet. Import a file or start a live capture.</p>
+          ) : (
+            <table className="w-full table-fixed text-[12px]">
+              <thead className="text-left text-[10.5px] uppercase tracking-wide text-faint">
+                <tr className="border-b border-line">
+                  <th className="px-3 py-1.5 font-medium">File</th>
+                  <th className="w-20 px-3 py-1.5 text-right font-medium">Packets</th>
+                  <th className="w-20 px-3 py-1.5 text-right font-medium">Size</th>
+                  <th className="w-10" />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((c) => (
+                  <tr key={c.id} onClick={() => onOpen(c)} className="cursor-pointer border-b border-line/50 hover:bg-elevated">
+                    <td className="px-3 py-1.5" title={c.file_name}>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <FileDigit className="size-3.5 shrink-0 text-muted" />
+                        <span className="truncate">{c.file_name}</span>
+                        {openKeys.has(`cap:${c.id}`) && <Badge className="shrink-0">open</Badge>}
+                      </span>
+                      <span className="block pl-5 text-[11px] text-faint">{c.duration.toFixed(1)}s · added {relativeTime(c.created_at)}</span>
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-mono">{c.packets.toLocaleString()}</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-muted">{formatBytes(c.size_bytes)}</td>
+                    <td className="px-1">
+                      <Button variant="ghost" size="icon" title="Delete capture"
+                        onClick={(e) => { e.stopPropagation(); if (confirm(`Delete ${c.file_name}? This cannot be undone.`)) onDelete(c.id) }}>
+                        <Trash2 />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
+      <div className="flex flex-col gap-4">
+        <LiveStartCard projectId={projectId} onStarted={onStarted} />
       </div>
     </div>
   )
 }
 
-function Dropzone({ onFile, busy }: { onFile: (f: File | undefined) => void; busy: boolean }) {
-  const [over, setOver] = useState(false)
+function Dropzone({ onFiles, busy }: { onFiles: (f: FileList | null) => void; busy: boolean }) {
   return (
-    <label
-      onDragOver={(e) => { e.preventDefault(); setOver(true) }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files?.[0]) }}
-      className={cn('flex w-[min(600px,90vw)] cursor-pointer flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors',
-        over ? 'border-accent bg-accent/5' : 'border-line-strong hover:border-accent/50')}>
-      <input type="file" accept=".pcap,.pcapng,.cap,.dmp" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-      <div className="grid size-12 place-items-center rounded-full bg-accent/10 text-accent">{busy ? <Spinner /> : <Network className="size-6" />}</div>
+    <label className="flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-line-strong p-6 transition-colors hover:border-accent/50">
+      <input type="file" multiple accept={CAP_ACCEPT} className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
+      <div className="grid size-12 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">{busy ? <Spinner /> : <Network className="size-6" />}</div>
       <div>
-        <p className="text-[13px] font-medium text-fg">Drop a .pcap or .pcapng here, or click to choose</p>
+        <p className="text-[13px] font-medium text-fg">Drop one or more .pcap / .pcapng files anywhere, or click to choose</p>
         <p className="mt-1 text-[12px] text-muted">
           Captured with tcpdump, Wireshark, dumpcap or a phone. Parsed on the server in pure Go — Ethernet, Linux cooked, raw IP and
-          loopback; IPv4/IPv6, TCP/UDP/ICMP, DNS, HTTP, TLS (SNI, JA3/JA3S), DHCP, ARP and more. Up to 1 GB.
+          loopback; IPv4/IPv6, TCP/UDP/ICMP, DNS, HTTP, TLS (SNI, JA3/JA3S), DHCP, ARP and more. Up to 1 GB each; every file opens in its own tab.
         </p>
       </div>
     </label>

@@ -54,6 +54,9 @@ type Config struct {
 		// DataDir stores uploaded captures and their per-packet index. Keep it
 		// out of shared folders: captures can contain credentials.
 		DataDir string `mapstructure:"data_dir"`
+		// LiveCapture lets API clients sniff the server's network interfaces
+		// (needs CAP_NET_RAW, or dumpcap/tcpdump with capture permission).
+		LiveCapture bool `mapstructure:"live_capture"`
 	} `mapstructure:"pcap"`
 }
 
@@ -77,6 +80,7 @@ func Load(file string) (Config, error) {
 	v.SetDefault("apk.data_dir", "data/apk")
 	v.SetDefault("apk.jadx_path", "")
 	v.SetDefault("pcap.data_dir", "data/pcap")
+	v.SetDefault("pcap.live_capture", true)
 
 	v.SetEnvPrefix("WSW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))

@@ -180,6 +180,13 @@ func (s *Server) Handler() http.Handler {
 	api.GET("/pcap/:id/packets/:frame", s.pcapPacket)
 	api.GET("/pcap/:id/flows/:flow/stream", s.pcapStream)
 	api.POST("/pcap/:id/export", s.pcapExport)
+	api.GET("/capture/interfaces", s.liveEnv)
+	api.GET("/projects/:id/capture", s.listLive)
+	api.POST("/projects/:id/capture", s.startLive)
+	api.GET("/capture/:id", s.getLive)
+	api.POST("/capture/:id/stop", s.stopLive)
+	api.POST("/capture/:id/snapshot", s.snapshotLive)
+	api.DELETE("/capture/:id", s.discardLive)
 
 	api.GET("/report/vuln-types", s.vulnTypes)
 	api.GET("/projects/:id/findings", s.listFindings)

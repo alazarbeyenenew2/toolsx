@@ -251,6 +251,14 @@ export function useUploadPcap(projectId: string) {
   })
 }
 
+export function useLiveEnv(enabled: boolean) {
+  return useQuery({ queryKey: ['live-env'], queryFn: () => api.liveEnv(), enabled, staleTime: 10_000 })
+}
+
+export function useLiveList(projectId: string) {
+  return useQuery({ queryKey: ['live', projectId], queryFn: () => api.listLive(projectId), enabled: !!projectId, refetchInterval: 3000 })
+}
+
 export function useDeletePcap(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
