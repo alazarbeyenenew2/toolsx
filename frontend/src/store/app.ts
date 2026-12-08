@@ -72,8 +72,14 @@ export interface ExplorerView {
 }
 
 /** HTTP History filters + selection, persisted across navigation. */
+export type HistorySearchIn = 'url' | 'request' | 'response' | 'all'
+
 export interface HistoryView {
   search: string
+  /** Where the search looks; older saved views lack it (treated as url). */
+  searchIn?: HistorySearchIn
+  searchRegex?: boolean
+  searchCase?: boolean
   host: string
   status: string
   inScope: string
@@ -84,7 +90,7 @@ export interface HistoryView {
 }
 
 export const emptyHistoryView: HistoryView = {
-  search: '', host: '', status: '', inScope: '', flags: [], extExclude: '', statusExclude: '', selected: '',
+  search: '', searchIn: 'url', searchRegex: false, searchCase: false, host: '', status: '', inScope: '', flags: [], extExclude: '', statusExclude: '', selected: '',
 }
 
 function read(key: string, fallback = ''): string {

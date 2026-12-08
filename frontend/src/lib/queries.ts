@@ -180,3 +180,81 @@ export function useSendToIntruder() {
     },
   })
 }
+
+// --- APK reverse engineering -----------------------------------------------
+
+export function useApkList(projectId: string) {
+  return useQuery({ queryKey: ['apk', projectId], queryFn: () => api.listApk(projectId), enabled: !!projectId })
+}
+
+export function useApkAnalysis(id: string) {
+  return useQuery({ queryKey: ['apk-analysis', id], queryFn: () => api.getApk(id), enabled: !!id })
+}
+
+export function useUploadApk(projectId: string) {
+  const qc = useQueryClient()
+  const notify = useAppStore((s) => s.notify)
+  return useMutation({
+    mutationFn: (file: File) => api.uploadApk(projectId, file),
+    onSuccess: (a) => {
+      qc.invalidateQueries({ queryKey: ['apk', projectId] })
+      notify({ text: `Analysed ${a.file_name}`, tone: 'ok' })
+    },
+    onError: (e) => notify({ text: `APK analysis failed: ${(e as Error).message}`, tone: 'bad' }),
+  })
+}
+
+export function useDeleteApk(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteApk(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['apk', projectId] }),
+  })
+}
+
+export function useApkCorrelation(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ['apk-correlation', id], queryFn: () => api.apkCorrelation(id), enabled: !!id && enabled, refetchInterval: 5000 })
+}
+
+// --- Packet analyzer ------------------------------------------------------
+
+export function usePcapList(projectId: string) {
+  return useQuery({ queryKey: ['pcap', projectId], queryFn: () => api.listPcap(projectId), enabled: !!projectId })
+}
+
+export function usePcap(id: string) {
+  return useQuery({ queryKey: ['pcap-capture', id], queryFn: () => api.getPcap(id), enabled: !!id, staleTime: Infinity })
+}
+
+export function usePcapTraffic(id: string) {
+  return useQuery({ queryKey: ['pcap-traffic', id], queryFn: () => api.pcapTraffic(id), enabled: !!id, staleTime: Infinity, gcTime: 60_000 })
+}
+
+export function usePcapPacket(id: string, frame: number) {
+  return useQuery({ queryKey: ['pcap-packet', id, frame], queryFn: () => api.pcapPacket(id, frame), enabled: !!id && frame > 0, staleTime: Infinity })
+}
+
+export function usePcapStream(id: string, flow: number) {
+  return useQuery({ queryKey: ['pcap-stream', id, flow], queryFn: () => api.pcapStream(id, flow), enabled: !!id && flow >= 0, staleTime: Infinity })
+}
+
+export function useUploadPcap(projectId: string) {
+  const qc = useQueryClient()
+  const notify = useAppStore((s) => s.notify)
+  return useMutation({
+    mutationFn: (file: File) => api.uploadPcap(projectId, file),
+    onSuccess: (c) => {
+      qc.invalidateQueries({ queryKey: ['pcap', projectId] })
+      notify({ text: `Analysed ${c.file_name}: ${c.packets.toLocaleString()} packets`, tone: 'ok' })
+    },
+    onError: (e) => notify({ text: `Capture analysis failed: ${(e as Error).message}`, tone: 'bad' }),
+  })
+}
+
+export function useDeletePcap(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deletePcap(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['pcap', projectId] }),
+  })
+}

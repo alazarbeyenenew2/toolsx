@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useRef, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Binary, ClipboardCopy, ClipboardPaste, Copy, Scissors, TextSelect } from 'lucide-react'
 import type { EditorInstance } from './MonacoViewer'
 import { Button, Spinner } from '@/components/ui'
@@ -34,13 +34,40 @@ class EditorBoundary extends Component<{ children: ReactNode; fallback: string }
   }
 }
 
+/** Text to highlight in a CodeView (e.g. the History search). */
+export interface TextHighlight {
+  text: string
+  regex?: boolean
+  matchCase?: boolean
+}
+
 /**
  * Code editor/viewer. Right-click opens the app's menu: the given `actions`
  * (e.g. Send to Repeater/Comparer) followed by clipboard items.
  */
-export function CodeView({ value, language, height = '100%', onChange, actions, onEditor }: { value: string; language: string; height?: string; onChange?: (v: string) => void; actions?: MenuAction[]; onEditor?: (ed: EditorInstance | null) => void }) {
+export function CodeView({ value, language, height = '100%', onChange, actions, onEditor, highlight }: { value: string; language: string; height?: string; onChange?: (v: string) => void; actions?: MenuAction[]; onEditor?: (ed: EditorInstance | null) => void; highlight?: TextHighlight | null }) {
   const menu = useContextMenu()
   const editor = useRef<EditorInstance | null>(null)
+  const [ready, setReady] = useState(0)
+  const decos = useRef<ReturnType<EditorInstance['createDecorationsCollection']> | null>(null)
+
+  // Highlight every match and scroll to the first one.
+  const hlText = highlight?.text ?? ''
+  const hlRegex = !!highlight?.regex
+  const hlCase = !!highlight?.matchCase
+  useEffect(() => {
+    const ed = editor.current
+    const model = ed?.getModel()
+    if (!ed || !model) return
+    let ranges: { range: import('monaco-editor').IRange }[] = []
+    if (hlText) {
+      try { ranges = model.findMatches(hlText, false, hlRegex, hlCase, null, false, 2000) } catch { ranges = [] }
+    }
+    const next = ranges.map((m) => ({ range: m.range, options: { inlineClassName: 'wsw-search-hit', overviewRuler: { color: '#e5a13a', position: 4 } } }))
+    if (!decos.current) decos.current = ed.createDecorationsCollection(next)
+    else decos.current.set(next)
+    if (ranges[0]) ed.revealRangeInCenterIfOutsideViewport(ranges[0].range)
+  }, [hlText, hlRegex, hlCase, value, ready])
   const readOnly = !onChange
 
   const clipboard = (): MenuAction[] => {
@@ -108,7 +135,7 @@ export function CodeView({ value, language, height = '100%', onChange, actions, 
     <div className="h-full" onKeyDownCapture={(e) => handleSendShortcut(e, actions)} onContextMenu={(e) => menu.open(e, [...(actions ?? []), ...convert(), ...clipboard()])}>
       <EditorBoundary fallback={value}>
         <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner /></div>}>
-          <Monaco value={value} language={language} height={height} onChange={onChange} onEditor={(ed) => { editor.current = ed; onEditor?.(ed) }} />
+          <Monaco value={value} language={language} height={height} onChange={onChange} onEditor={(ed) => { editor.current = ed; decos.current = null; setReady((n) => n + 1); onEditor?.(ed) }} />
         </Suspense>
       </EditorBoundary>
       {menu.element}

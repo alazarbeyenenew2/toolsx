@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -94,6 +95,9 @@ type Entry struct {
 	DurationMs   int32      `json:"duration_ms"`
 	Error        string     `json:"error"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// Set when listing with a request/response search: where it matched.
+	MatchRequest  *bool `json:"match_request,omitempty"`
+	MatchResponse *bool `json:"match_response,omitempty"`
 }
 
 // Body is a stored body, as text when printable, else base64.
@@ -184,6 +188,9 @@ func (s *Service) Clear(ctx context.Context, projectID uuid.UUID) (int64, error)
 type Filter struct {
 	ProjectID  uuid.UUID
 	Search     string
+	SearchIn   string // url (default) | request | response | all
+	Regex      bool   // search is a PostgreSQL regular expression
+	MatchCase  bool   // case-sensitive search
 	Hosts      []string
 	Methods    []string
 	Statuses   []int
@@ -210,6 +217,25 @@ func ParseFilter(projectID uuid.UUID, q url.Values) (Filter, error) {
 			}
 		}
 		return out
+	}
+	switch f.SearchIn = strings.ToLower(strings.TrimSpace(q.Get("search_in"))); f.SearchIn {
+	case "":
+		f.SearchIn = "url"
+	case "url", "request", "response", "all":
+	default:
+		return f, errors.New("search_in must be url, request, response or all")
+	}
+	for k, dst := range map[string]*bool{"search_regex": &f.Regex, "search_case": &f.MatchCase} {
+		if v := q.Get(k); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return f, fmt.Errorf("invalid %s", k)
+			}
+			*dst = b
+		}
+	}
+	if len(f.Search) > 1000 {
+		return f, errors.New("search is too long")
 	}
 	f.Hosts = split("host")
 	for _, m := range split("method") {
@@ -293,8 +319,22 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	var args []any
 	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	conds = append(conds, "project_id = "+arg(f.ProjectID))
+	var matchReq, matchResp string
 	if f.Search != "" {
-		conds = append(conds, "url ILIKE "+arg("%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Search)+"%"))
+		match := searchMatcher(f, arg)
+		switch f.SearchIn {
+		case "", "url":
+			conds = append(conds, match("url"))
+		case "request":
+			matchReq = match(requestText)
+			conds = append(conds, matchReq)
+		case "response":
+			matchResp = match(responseText)
+			conds = append(conds, matchResp)
+		case "all":
+			matchReq, matchResp = match(requestText), match(responseText)
+			conds = append(conds, "("+matchReq+" OR "+matchResp+")")
+		}
 	}
 	if len(f.Hosts) > 0 {
 		conds = append(conds, "host = ANY("+arg(f.Hosts)+")")
@@ -345,27 +385,45 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	where := strings.Join(conds, " AND ")
 	var total int64
 	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM proxy_history WHERE "+where, args...).Scan(&total); err != nil {
-		return Page{}, err
+		return Page{}, searchError(err)
 	}
-	rows, err := s.pool.Query(ctx, fmt.Sprintf("SELECT %s FROM proxy_history WHERE %s ORDER BY created_at DESC, id LIMIT %d OFFSET %d",
-		listCols, where, f.Limit, (f.Page-1)*f.Limit), args...)
+	// Where-it-matched flags are computed on the page only (outer query),
+	// not on every row the search scans.
+	if matchReq == "" {
+		matchReq = "false"
+	}
+	if matchResp == "" {
+		matchResp = "false"
+	}
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT %s, %s, %s FROM (SELECT * FROM proxy_history WHERE %s ORDER BY created_at DESC, id LIMIT %d OFFSET %d) p
+		ORDER BY created_at DESC, id`, listCols, matchReq, matchResp, where, f.Limit, (f.Page-1)*f.Limit), args...)
 	if err != nil {
-		return Page{}, err
+		return Page{}, searchError(err)
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (db.ProxyHistory, error) {
-		var h db.ProxyHistory
+	type row struct {
+		h         db.ProxyHistory
+		req, resp bool
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		h := &x.h
 		err := r.Scan(&h.ID, &h.ProjectID, &h.EndpointID, &h.Method, &h.Url, &h.RequestHeaders, &h.ResponseStatus, &h.ResponseHeaders,
 			&h.DurationMs, &h.CreatedAt, &h.Source, &h.Host, &h.Tls, &h.Tunneled, &h.InScope, &h.Intercepted, &h.Modified,
 			&h.RequestBody, &h.RequestBodyTruncated, &h.RequestSize, &h.ResponseBody, &h.ResponseBodyTruncated, &h.ResponseSize,
-			&h.ContentType, &h.Error)
-		return h, err
+			&h.ContentType, &h.Error, &x.req, &x.resp)
+		return x, err
 	})
 	if err != nil {
-		return Page{}, err
+		return Page{}, searchError(err)
 	}
+	searched := f.Search != "" && f.SearchIn != "url"
 	items := make([]Entry, len(list))
-	for i, h := range list {
-		items[i] = entryFrom(h)
+	for i, x := range list {
+		items[i] = entryFrom(x.h)
+		if searched {
+			req, resp := x.req, x.resp
+			items[i].MatchRequest, items[i].MatchResponse = &req, &resp
+		}
 	}
 	return Page{Items: items, Total: total, Page: f.Page, Limit: f.Limit}, nil
 }
@@ -377,4 +435,61 @@ func (s *Service) Hosts(ctx context.Context, projectID uuid.UUID) ([]string, err
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// HostCounts returns the number of captured exchanges per host for a project.
+// Used to correlate an APK's statically-declared hosts with live traffic.
+func (s *Service) HostCounts(ctx context.Context, projectID uuid.UUID) (map[string]int, error) {
+	rows, err := s.pool.Query(ctx, "SELECT host, count(*) FROM proxy_history WHERE project_id = $1 AND host <> '' GROUP BY host", projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var host string
+		var n int
+		if err := rows.Scan(&host, &n); err != nil {
+			return nil, err
+		}
+		out[host] = n
+	}
+	return out, rows.Err()
+}
+
+// Searchable text of each side of an exchange, as shown in the UI.
+const (
+	requestText  = `(method || ' ' || url || E'\n' || wsw_headers_text(request_headers) || E'\n\n' || wsw_bytea_text(request_body))`
+	responseText = `('HTTP ' || coalesce(response_status::text, '') || E'\n' || wsw_headers_text(response_headers) || E'\n\n' || wsw_bytea_text(response_body))`
+)
+
+// ErrBadSearch reports an invalid search pattern.
+var ErrBadSearch = errors.New("invalid search")
+
+// searchMatcher returns a function building the match condition for a SQL
+// text expression: substring (LIKE) or regular expression, with or without
+// case sensitivity.
+func searchMatcher(f Filter, arg func(any) string) func(expr string) string {
+	var op, pat string
+	if f.Regex {
+		op, pat = "~*", arg(f.Search)
+		if f.MatchCase {
+			op = "~"
+		}
+	} else {
+		op, pat = "ILIKE", arg("%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Search)+"%")
+		if f.MatchCase {
+			op = "LIKE"
+		}
+	}
+	return func(expr string) string { return expr + " " + op + " " + pat }
+}
+
+// searchError turns PostgreSQL regex errors into ErrBadSearch.
+func searchError(err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "2201B" { // invalid_regular_expression
+		return fmt.Errorf("%w: %s", ErrBadSearch, pe.Message)
+	}
+	return err
 }

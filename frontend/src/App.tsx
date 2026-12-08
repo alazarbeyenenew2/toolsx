@@ -15,6 +15,8 @@ import { DecoderPage } from '@/pages/DecoderPage'
 import { JwtPage } from '@/pages/JwtPage'
 import { ComparerPage } from '@/pages/ComparerPage'
 import { ReportPage } from '@/pages/ReportPage'
+import { ApkPage } from '@/pages/ApkPage'
+import { PcapPage } from '@/pages/PcapPage'
 
 export default function App() {
   const token = useAppStore((s) => s.token)
@@ -37,6 +39,8 @@ export default function App() {
         <Route path="/jwt" element={<JwtPage />} />
         <Route path="/comparer" element={<ComparerPage />} />
         <Route path="/report" element={<ReportPage />} />
+        <Route path="/apk" element={<ApkPage />} />
+        <Route path="/packets" element={<PcapPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

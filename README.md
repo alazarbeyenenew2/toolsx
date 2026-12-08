@@ -3,7 +3,9 @@
 A modular web security testing workbench (Go + React) focused first on
 **scoped website spidering, endpoint discovery and classification**, with a
 real-time dashboard and an endpoint explorer. It also includes an HTTP/HTTPS interception
-proxy whose traffic feeds the same endpoint inventory.
+proxy whose traffic feeds the same endpoint inventory. A static **APK
+analyzer** reverse-engineers uploaded Android packages (manifest, components,
+signing certificate, DEX package map, endpoints and secrets).
 
 > **Authorized testing only.** Crawling stays inside explicitly configured
 > scope, private/loopback/cloud-metadata destinations are blocked by default,

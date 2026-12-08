@@ -20,11 +20,13 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
+	"wsw/internal/apk"
 	"wsw/internal/config"
 	"wsw/internal/endpoint"
 	"wsw/internal/event"
 	"wsw/internal/history"
 	"wsw/internal/intruder"
+	"wsw/internal/pcap"
 	"wsw/internal/project"
 	"wsw/internal/proxy"
 	"wsw/internal/repeater"
@@ -93,6 +95,7 @@ func run(cfgFile string) error {
 		SelfPorts:            []int{portOf(cfg.Server.Addr), portOf(cfg.Proxy.Addr)},
 		BodyRetention:        cfg.Proxy.BodyRetention,
 		Scope:                proxyScope(projects, scans),
+		Rules:                storage.NewProxyRules(pool),
 	})
 	defer px.Stop(context.Background()) //nolint:errcheck
 
@@ -210,11 +213,14 @@ func run(cfgFile string) error {
 		Intercept:   interceptRaw,
 	})
 
+	apkSvc := apk.NewService(pool, cfg.APK.DataDir, cfg.APK.JadxPath)
+	pcapSvc := pcap.NewService(pool, cfg.PCAP.DataDir)
+
 	srv := &http.Server{
 		Addr: cfg.Server.Addr,
 		Handler: server.New(cfg, log, server.Deps{
 			Pool: pool, Projects: projects, Scans: scans, Endpoints: endpoints, Bus: bus,
-			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb,
+			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

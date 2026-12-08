@@ -8,6 +8,7 @@ import { useAddToReport, useRepeaterTabs } from '@/lib/queries'
 import { Badge, Button, EmptyState, ErrorState, Skeleton, Spinner, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
 import { StatusBadge } from '@/components/badges'
 import { CodeView } from '@/components/endpoints/CodeView'
+import { ResponsePreview, isPreviewable } from '@/components/endpoints/ResponsePreview'
 import { cn, formatBytes, formatMs, formatTime, languageFor } from '@/lib/utils'
 import type { RepeaterRun, RepeaterTab } from '@/lib/types'
 import { NoProject, PageHeader } from './common'
@@ -244,6 +245,7 @@ function RepeaterTabView({ tab, projectId }: { tab: RepeaterTab; projectId: stri
 
 function ResponseView({ run, tabName, index }: { run: RepeaterRun; tabName: string; index: number }) {
   const [pretty, setPretty] = useState(true)
+  const [view, setView] = useState('body')
   const sendActions = useSendActions()
   const actions = sendActions({
     repeater: { raw: run.raw_request, name: `${tabName} #${index}` },
@@ -261,17 +263,19 @@ function ResponseView({ run, tabName, index }: { run: RepeaterRun; tabName: stri
     return body.data
   }, [body, pretty, ct])
   const headerLines = Object.entries(run.response_headers ?? {}).sort(([a], [b]) => a.localeCompare(b)).flatMap(([k, vs]) => vs.map((v) => [k, v] as const))
+  const previewable = isPreviewable(ct) && body?.encoding === 'text' && !!body.data
   const rawText = run.status ? `HTTP ${run.status}\n${headerLines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${body?.encoding === 'text' ? body.data : ''}` : ''
 
   if (!run.status) {
     return <div className="m-3 rounded-md border border-bad/30 bg-bad/10 p-3 text-[12px] text-bad">No response: {run.error || 'unknown error'}</div>
   }
   return (
-    <Tabs defaultValue="body" className="flex min-h-0 flex-1 flex-col">
+    <Tabs value={view === 'preview' && !previewable ? 'body' : view} onValueChange={setView} className="flex min-h-0 flex-1 flex-col">
       <TabsList>
         <TabsTrigger value="body">Body</TabsTrigger>
         <TabsTrigger value="headers">Headers ({headerLines.length})</TabsTrigger>
         <TabsTrigger value="raw">Raw</TabsTrigger>
+        <TabsTrigger value="preview" disabled={!previewable} title={previewable ? 'Render the HTML response in a sandbox' : 'Only HTML, XML and SVG responses can be rendered'}>Preview</TabsTrigger>
         <div className="ml-auto flex items-center gap-2 pb-1">
           {body?.truncated && <Badge tone="warn">truncated</Badge>}
           {run.error && <Badge tone="bad" title={run.error}>{run.error}</Badge>}
@@ -297,6 +301,9 @@ function ResponseView({ run, tabName, index }: { run: RepeaterRun; tabName: stri
       </TabsContent>
       <TabsContent value="raw" className="flex flex-col">
         <div className="min-h-80 flex-1"><CodeView value={rawText} language="plaintext" actions={actions} /></div>
+      </TabsContent>
+      <TabsContent value="preview" className="flex min-h-80 flex-1 flex-col">
+        {previewable && <ResponsePreview body={body?.data} contentType={ct} url={run.final_url} />}
       </TabsContent>
     </Tabs>
   )

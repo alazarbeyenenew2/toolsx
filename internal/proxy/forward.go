@@ -89,6 +89,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 
 	method := r.Method
 	inScope := scope.Match(&u)
+	rules := p.liveRules()
+
+	// Match/replace rules run before interception, so held messages show
+	// the rewritten version.
+	if applyRequestRules(rules, inScope, &method, &u, &header, &body) {
+		ex.Modified = true
+		stripHop(header)
+		ex.Method, ex.URL, ex.Host = method, u.String(), u.Host
+		inScope = scope.Match(&u)
+	}
 	matches := func(uu *url.URL) bool {
 		return (scope.Match(uu) || !settings.InterceptInScopeOnly) && !(settings.InterceptSkipStatic && isStatic(uu))
 	}
@@ -159,6 +169,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 	// Large or streaming responses are passed through without buffering
 	// (and cannot be intercepted); only a bounded prefix is recorded.
 	if streaming(resp) {
+		if applyResponseRules(rules, inScope, &status, &respHeader, nil) {
+			ex.Modified = true
+			stripHop(respHeader)
+		}
 		for k, vs := range respHeader {
 			w.Header()[k] = vs
 		}
@@ -173,6 +187,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxBufferedBody))
 	if err != nil && r.Context().Err() == nil {
 		ex.Error = "reading upstream response: " + err.Error()
+	}
+	if applyResponseRules(rules, inScope, &status, &respHeader, &respBody) {
+		ex.Modified = true
+		stripHop(respHeader)
 	}
 
 	// Response interception.

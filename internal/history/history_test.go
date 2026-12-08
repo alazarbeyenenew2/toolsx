@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -135,5 +136,94 @@ func TestProxyTrafficFeedsInventoryAndHistory(t *testing.T) {
 	rp, _ := hist.List(ctx, history.Filter{ProjectID: p.ID, Flags: []string{"replay"}, Page: 1, Limit: 50})
 	if rp.Total != 1 {
 		t.Fatalf("replay entries: %d", rp.Total)
+	}
+}
+
+func TestHistorySearchRequestAndResponse(t *testing.T) {
+	dsn := os.Getenv("WSW_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("WSW_TEST_DATABASE_URL not set")
+	}
+	if err := storage.Migrate(dsn); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pool, err := storage.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	projects := project.NewService(pool)
+	p, err := projects.Create(ctx, project.CreateInput{Name: "search-" + uuid.NewString()[:8], Scopes: []project.ScopeInput{{Host: "t.example"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer projects.Delete(context.Background(), p.ID)
+	hist := history.NewService(pool)
+
+	save := func(u string, reqH http.Header, reqBody string, respH http.Header, respBody []byte) uuid.UUID {
+		ex := &proxy.Exchange{ID: uuid.New(), ProjectID: p.ID, Source: "proxy", Method: "POST", URL: u, Host: "t.example",
+			RequestHeaders: reqH, RequestBody: []byte(reqBody), Status: 200, ResponseHeaders: respH, ResponseBody: respBody, CreatedAt: time.Now().UTC()}
+		if err := hist.SaveExchange(ctx, ex); err != nil {
+			t.Fatal(err)
+		}
+		return ex.ID
+	}
+	js := save("http://t.example/app.js", http.Header{}, "", http.Header{"Content-Type": {"application/javascript"}}, []byte(`console.log("Hello World")`))
+	html := save("http://t.example/page", http.Header{"X-Note": {"hello world in a header"}}, "", http.Header{"Content-Type": {"text/html"}}, []byte(`<h1>nothing here</h1>`))
+	form := save("http://t.example/login", http.Header{}, "user=admin&msg=hello+world", http.Header{"Set-Cookie": {"sid=abc123"}}, []byte("ok"))
+	// Invalid UTF-8 must not break the query.
+	save("http://t.example/bin", http.Header{}, "", http.Header{}, []byte{0xff, 0xfe, 0x00, 'h', 'e', 'l', 'l', 'o'})
+
+	list := func(q string) map[uuid.UUID]history.Entry {
+		t.Helper()
+		v, _ := url.ParseQuery(q)
+		f, err := history.ParseFilter(p.ID, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pg, err := hist.List(ctx, f)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		out := map[uuid.UUID]history.Entry{}
+		for _, e := range pg.Items {
+			out[e.ID] = e
+		}
+		return out
+	}
+
+	if got := list("search=hello+world"); len(got) != 0 {
+		t.Fatalf("url search matched bodies: %d", len(got))
+	}
+	got := list("search=hello+world&search_in=all")
+	if len(got) != 2 || got[js].ID == uuid.Nil || got[html].ID == uuid.Nil {
+		t.Fatalf("all: %v", got)
+	}
+	if e := got[js]; !*e.MatchResponse || *e.MatchRequest {
+		t.Fatalf("js match flags: %+v", e)
+	}
+	if e := got[html]; !*e.MatchRequest || *e.MatchResponse {
+		t.Fatalf("html match flags: %+v", e)
+	}
+	if got := list("search=hello+world&search_in=response"); len(got) != 1 || got[js].ID == uuid.Nil {
+		t.Fatalf("response: %v", got)
+	}
+	if got := list("search=hello+world&search_in=all&search_case=true"); len(got) != 1 || got[html].ID == uuid.Nil {
+		t.Fatalf("case-sensitive: %v", got)
+	}
+	if got := list("search=Set-Cookie:+sid%3D&search_in=response"); len(got) != 1 || got[form].ID == uuid.Nil {
+		t.Fatalf("header line: %v", got)
+	}
+	if got := list("search=user%3D(admin|root)&search_in=request&search_regex=true"); len(got) != 1 || got[form].ID == uuid.Nil {
+		t.Fatalf("regex: %v", got)
+	}
+	if got := list("search=50%25_off&search_in=all"); len(got) != 0 {
+		t.Fatalf("LIKE wildcards not escaped: %v", got)
+	}
+	v, _ := url.ParseQuery("search=(&search_in=all&search_regex=true")
+	f, _ := history.ParseFilter(p.ID, v)
+	if _, err := hist.List(ctx, f); !errors.Is(err, history.ErrBadSearch) {
+		t.Fatalf("bad regex: %v", err)
 	}
 }

@@ -132,6 +132,10 @@ func (s *Server) listHistory(c *gin.Context) {
 		return
 	}
 	page, err := s.history.List(c.Request.Context(), f)
+	if errors.Is(err, history.ErrBadSearch) {
+		badRequest(c, err.Error())
+		return
+	}
 	if err != nil {
 		s.fail(c, err)
 		return

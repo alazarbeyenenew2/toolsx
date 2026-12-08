@@ -6,13 +6,13 @@ import { InfiniteSentinel } from '@/components/ui/InfiniteSentinel'
 import { ExtExcludeFilter } from '@/components/filters/ExtExcludeFilter'
 import { useAddToReport, useSendToRepeater } from '@/lib/queries'
 import { api } from '@/lib/api'
-import { useAppStore, emptyHistoryView, type HistoryView } from '@/store/app'
+import { useAppStore, emptyHistoryView, type HistorySearchIn, type HistoryView } from '@/store/app'
 import { Badge, Button, Dialog, EmptyState, ErrorState, Input, Select, Skeleton, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
 import { MethodLabel, StatusBadge } from '@/components/badges'
-import { CodeView } from '@/components/endpoints/CodeView'
+import { CodeView, type TextHighlight } from '@/components/endpoints/CodeView'
 import { ResponsePreview, isPreviewable } from '@/components/endpoints/ResponsePreview'
 import { cn, formatBytes, formatMs, formatNumber, languageFor } from '@/lib/utils'
-import type { HistoryBody, HistoryDetail } from '@/lib/types'
+import type { HistoryBody, HistoryDetail, HistoryEntry } from '@/lib/types'
 import { NoProject, PageHeader } from './common'
 import { SplitPane } from '@/components/layout/Resizable'
 import { ContextMenuArea, useContextMenu } from '@/components/ui/ContextMenu'
@@ -30,7 +30,11 @@ export function HistoryPage() {
   const view = stored ?? emptyHistoryView
   const { search, host, status, inScope, flags, extExclude, statusExclude, selected } = view
   const update = (patch: Partial<HistoryView>) => saveView(projectId, { ...view, ...patch })
+  const searchIn: HistorySearchIn = view.searchIn ?? 'url'
+  const searchRegex = !!view.searchRegex
+  const searchCase = !!view.searchCase
   const setSearch = (v: string) => update({ search: v })
+  const highlight: TextHighlight | null = search ? { text: search, regex: searchRegex, matchCase: searchCase } : null
   const setHost = (v: string) => update({ host: v })
   const setStatus = (v: string) => update({ status: v })
   const setInScope = (v: string) => update({ inScope: v })
@@ -54,7 +58,12 @@ export function HistoryPage() {
 
   const q = useMemo(() => {
     const p = new URLSearchParams({ limit: String(limit) })
-    if (search) p.set('search', search)
+    if (search) {
+      p.set('search', search)
+      if (searchIn !== 'url') p.set('search_in', searchIn)
+      if (searchRegex) p.set('search_regex', 'true')
+      if (searchCase) p.set('search_case', 'true')
+    }
     if (host) p.set('host', host)
     if (status) p.set('status', status)
     if (inScope) p.set('in_scope', inScope)
@@ -62,7 +71,7 @@ export function HistoryPage() {
     if (extExclude.trim()) p.set('ext_exclude', extExclude)
     if (statusExclude.trim()) p.set('status_exclude', statusExclude)
     return p
-  }, [search, host, status, inScope, flags, extExclude, statusExclude])
+  }, [search, searchIn, searchRegex, searchCase, host, status, inScope, flags, extExclude, statusExclude])
 
   const list = useInfiniteQuery({
     queryKey: ['history', projectId, q.toString()],
@@ -91,9 +100,23 @@ export function HistoryPage() {
       <PageHeader title="HTTP History" subtitle={`${formatNumber(total)} proxied exchanges (newest first, live)`}
         actions={<Button size="sm" variant="ghost" className="text-bad hover:text-bad" onClick={() => setConfirmClear(true)} disabled={!total}><Trash2 /> Clear</Button>} />
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-        <div className="relative w-72">
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-          <Input className="h-7 pl-7 font-mono" placeholder="URL contains…" value={search} onChange={(e) => { setSearch(e.target.value) }} aria-label="Search URL" />
+        <div className="flex items-center">
+          <div className="relative w-72">
+            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+            <Input className="h-7 rounded-r-none pl-7 pr-14 font-mono" value={search} onChange={(e) => { setSearch(e.target.value) }}
+              placeholder={searchIn === 'url' ? 'URL contains…' : searchRegex ? 'Regex in requests/responses…' : 'Text in requests/responses…'}
+              aria-label="Search history" />
+            <span className="absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5">
+              <SearchToggle on={searchCase} onClick={() => update({ searchCase: !searchCase })} title="Match case">Aa</SearchToggle>
+              <SearchToggle on={searchRegex} onClick={() => update({ searchRegex: !searchRegex })} title="Regular expression (PostgreSQL syntax)">.*</SearchToggle>
+            </span>
+          </div>
+          <Select className="h-7 w-36 rounded-l-none border-l-0 text-[11.5px]" value={searchIn} onChange={(e) => update({ searchIn: e.target.value as HistorySearchIn })} aria-label="Search in">
+            <option value="url">in URL</option>
+            <option value="request">in requests</option>
+            <option value="response">in responses</option>
+            <option value="all">in requests + responses</option>
+          </Select>
         </div>
         <Select className="h-7 w-56 font-mono text-[11.5px]" value={host} onChange={(e) => { setHost(e.target.value) }} aria-label="Host">
           <option value="">All hosts</option>
@@ -154,6 +177,8 @@ export function HistoryPage() {
                         <td className="px-2 text-right font-mono text-[11px] text-muted tabular">{formatMs(e.duration_ms)}</td>
                         <td className="truncate px-2">
                           <span className="flex gap-1">
+                            {e.match_request && <Badge tone="warn" title="Search matched the request">req</Badge>}
+                            {e.match_response && <Badge tone="warn" title="Search matched the response">res</Badge>}
                             {e.in_scope && <Badge tone="accent">scope</Badge>}
                             {e.source === 'replay' && <Badge tone="info">replay</Badge>}
                             {e.intercepted && <Badge tone="warn">held</Badge>}
@@ -176,7 +201,12 @@ export function HistoryPage() {
           {list.isFetching && !list.isFetchingNextPage && <span className="text-faint">updating…</span>}
         </div>
         </>
-        {selected && <div className="min-h-0 flex-1 bg-panel"><HistoryDetailPanel id={selected} onClose={() => setSelected('')} onReplayed={setSelected} /></div>}
+        {selected && (
+          <div className="min-h-0 flex-1 bg-panel">
+            <HistoryDetailPanel id={selected} onClose={() => setSelected('')} onReplayed={setSelected} highlight={highlight}
+              match={items.find((x) => x.id === selected)} />
+          </div>
+        )}
       </SplitPane>
       {rowMenu.element}
 
@@ -200,7 +230,37 @@ function bodyText(b: HistoryBody) {
   return b.encoding === 'text' ? b.data : `[binary body, ${Math.round((b.data.length * 3) / 4)} bytes, base64]\n${b.data}`
 }
 
-function HistoryDetailPanel({ id, onClose, onReplayed }: { id: string; onClose: () => void; onReplayed: (id: string) => void }) {
+function SearchToggle({ on, onClick, title, children }: { on: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} title={title} onClick={onClick}
+      className={cn('h-5 min-w-5 rounded px-1 font-mono text-[10.5px] leading-none', on ? 'bg-accent/20 text-accent' : 'text-faint hover:text-fg')}>
+      {children}
+    </button>
+  )
+}
+
+/** Wraps matches of the search in <mark> (for plain-text panes). */
+function Highlighted({ text, hl }: { text: string; hl: TextHighlight | null }) {
+  const parts = useMemo(() => {
+    if (!hl?.text) return [text]
+    let re: RegExp
+    try {
+      re = new RegExp(hl.regex ? hl.text : hl.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), hl.matchCase ? 'g' : 'gi')
+    } catch { return [text] }
+    const out: React.ReactNode[] = []
+    let last = 0
+    for (const m of text.matchAll(re)) {
+      if (!m[0]) break
+      out.push(text.slice(last, m.index), <mark key={m.index} className="wsw-search-hit text-fg">{m[0]}</mark>)
+      last = m.index! + m[0].length
+    }
+    out.push(text.slice(last))
+    return out
+  }, [text, hl])
+  return <>{parts}</>
+}
+
+function HistoryDetailPanel({ id, onClose, onReplayed, highlight, match }: { id: string; onClose: () => void; onReplayed: (id: string) => void; highlight: TextHighlight | null; match?: HistoryEntry }) {
   const qc = useQueryClient()
   const d = useQuery({ queryKey: ['history-entry', id], queryFn: () => api.getHistory(id) })
   const toRepeater = useSendToRepeater()
@@ -246,7 +306,8 @@ function HistoryDetailPanel({ id, onClose, onReplayed }: { id: string; onClose: 
         {(toRepeater.error ?? toReport.error) && <span className="text-[11px] text-bad">{(toRepeater.error ?? toReport.error)?.message}</span>}
         <Button variant="ghost" size="icon" className="ml-auto" onClick={onClose} aria-label="Close"><X /></Button>
       </div>
-      <Tabs defaultValue="response" className="flex min-h-0 flex-1 flex-col">
+      {/* With a search, open the side that matched (request if only it did). */}
+      <Tabs key={highlight ? e.id : 'plain'} defaultValue={highlight && match?.match_request && !match.match_response ? 'request' : 'response'} className="flex min-h-0 flex-1 flex-col">
         <TabsList>
           <TabsTrigger value="request">Request</TabsTrigger>
           <TabsTrigger value="response">Response</TabsTrigger>
@@ -255,16 +316,16 @@ function HistoryDetailPanel({ id, onClose, onReplayed }: { id: string; onClose: 
         </TabsList>
         <TabsContent value="request" className="flex flex-col">
           {e.request_body.truncated && <p className="px-3 py-1 text-[11px] text-warn">Request body truncated at the retention limit.</p>}
-          <div className="min-h-60 flex-1"><CodeView value={reqText} language="plaintext" actions={actions} /></div>
+          <div className="min-h-60 flex-1"><CodeView value={reqText} language="plaintext" actions={actions} highlight={highlight} /></div>
         </TabsContent>
         <TabsContent value="response" className="flex flex-col">
           {e.response_body.truncated && <p className="px-3 py-1 text-[11px] text-warn">Response body truncated at the retention limit.</p>}
           <SplitPane id="history.response" direction="vertical" initial={28} min={6} max={80} className="min-h-60 flex-1">
             <ContextMenuArea items={actions} className="min-h-0 flex-1 overflow-auto">
-              <pre className="px-3 py-2 font-mono text-[11px] text-muted">{respText || '—'}</pre>
+              <pre className="px-3 py-2 font-mono text-[11px] text-muted">{respText ? <Highlighted text={respText} hl={highlight} /> : '—'}</pre>
             </ContextMenuArea>
             <div className="min-h-0 flex-1">
-              <CodeView value={e.response_body.encoding === 'text' ? e.response_body.data : bodyText(e.response_body)} language={languageFor(e.content_type)} actions={actions} />
+              <CodeView value={e.response_body.encoding === 'text' ? e.response_body.data : bodyText(e.response_body)} language={languageFor(e.content_type)} actions={actions} highlight={highlight} />
             </div>
           </SplitPane>
         </TabsContent>

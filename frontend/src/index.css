@@ -63,6 +63,13 @@ body {
 }
 .pulse-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
 
+/* History search matches in code views */
+.wsw-search-hit {
+  background: color-mix(in oklab, var(--color-warn) 45%, transparent);
+  outline: 1px solid color-mix(in oklab, var(--color-warn) 70%, transparent);
+  border-radius: 2px;
+}
+
 /* Intruder payload-position markers */
 .wsw-marker {
   background: color-mix(in oklab, var(--color-accent) 30%, transparent);

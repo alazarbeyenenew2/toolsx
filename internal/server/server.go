@@ -14,12 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 
+	"wsw/internal/apk"
 	"wsw/internal/config"
 	"wsw/internal/endpoint"
 	"wsw/internal/event"
 	"wsw/internal/history"
 	"wsw/internal/intruder"
 	"wsw/internal/middleware"
+	"wsw/internal/pcap"
 	"wsw/internal/project"
 	"wsw/internal/proxy"
 	"wsw/internal/repeater"
@@ -46,6 +48,8 @@ type Server struct {
 	report    *report.Service
 	intruder  *intruder.Service
 	testbench *testbench.Service
+	apk       *apk.Service
+	pcap      *pcap.Service
 }
 
 // Deps groups the services the HTTP layer uses.
@@ -63,11 +67,13 @@ type Deps struct {
 	Report    *report.Service
 	Intruder  *intruder.Service
 	Testbench *testbench.Service
+	APK       *apk.Service
+	PCAP      *pcap.Service
 }
 
 func New(cfg config.Config, log *zap.Logger, d Deps) *Server {
 	return &Server{cfg: cfg, log: log, pool: d.Pool, projects: d.Projects, scans: d.Scans, endpoints: d.Endpoints, bus: d.Bus,
-		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench}
+		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP}
 }
 
 // Handler builds the HTTP router.
@@ -124,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 	px.GET("/hosts", s.historyHosts)
 	px.GET("/history/:id", s.getHistory)
 	px.POST("/history/:id/replay", s.replayHistory)
+	api.GET("/projects/:id/proxy/rules", s.listProxyRules)
+	api.PUT("/projects/:id/proxy/rules", s.saveProxyRules)
 
 	api.GET("/projects/:id/repeater", s.listRepeaterTabs)
 	api.POST("/projects/:id/repeater", s.createRepeaterTab)
@@ -156,6 +164,22 @@ func (s *Server) Handler() http.Handler {
 	api.DELETE("/testbench/:id", s.deleteTestItem)
 
 	api.POST("/jwt/crack", s.crackJWT)
+
+	api.GET("/projects/:id/apk", s.listAPK)
+	api.POST("/projects/:id/apk", s.uploadAPK)
+	api.GET("/apk/:id", s.getAPK)
+	api.DELETE("/apk/:id", s.deleteAPK)
+	api.GET("/apk/:id/source", s.apkSource)
+	api.GET("/apk/:id/correlation", s.apkCorrelation)
+
+	api.GET("/projects/:id/pcap", s.listPcap)
+	api.POST("/projects/:id/pcap", s.uploadPcap)
+	api.GET("/pcap/:id", s.getPcap)
+	api.DELETE("/pcap/:id", s.deletePcap)
+	api.GET("/pcap/:id/traffic", s.pcapTraffic)
+	api.GET("/pcap/:id/packets/:frame", s.pcapPacket)
+	api.GET("/pcap/:id/flows/:flow/stream", s.pcapStream)
+	api.POST("/pcap/:id/export", s.pcapExport)
 
 	api.GET("/report/vuln-types", s.vulnTypes)
 	api.GET("/projects/:id/findings", s.listFindings)

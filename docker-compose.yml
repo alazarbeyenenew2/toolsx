@@ -37,6 +37,13 @@ services:
       # published on the host's loopback (see ports), so it is not an open proxy.
       WSW_PROXY_ADDR: 0.0.0.0:8081
       WSW_PROXY_PUBLIC_ADDR: 127.0.0.1:${WSW_PROXY_PORT:-8081}
+      # APK analyzer: uploaded APKs + decompiled sources live here (in the
+      # appdata volume). WSW_APK_JADX_PATH is set in the image; clear it to
+      # disable the Java source view.
+      WSW_APK_DATA_DIR: /app/data/apk
+      WSW_APK_JADX_PATH: ${WSW_APK_JADX_PATH:-/opt/jadx/bin/jadx}
+      # Packet analyzer: uploaded captures + per-packet index (appdata volume).
+      WSW_PCAP_DATA_DIR: /app/data/pcap
     volumes:
       - appdata:/app/data
     extra_hosts:

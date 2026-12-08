@@ -1,16 +1,18 @@
 import type {
   Evidence, Finding, FindingCreate, ReportSettings, VulnType,
   RepeaterCreate, RepeaterRun, RepeaterTab,
-  HistoryDetail, HistoryEntry, PendingIntercept, ProxySettings,
+  HistoryDetail, HistoryEntry, MatchRule, PendingIntercept, ProxySettings,
   ScanTarget,
   CAInfo, ProxyStatus, Wordlist, WordlistImport,
   EndpointDetail, EndpointFilters, Endpoint, EndpointSource, Facets, Observation, Page, Project,
   Scan, SpiderConfig, SpiderDefaults, Statistics, StoredEvent,
   TestItem, TestItemCreate, TestItemUpdate,
+  ApkAnalysis, ApkCorrelation,
 } from './types'
 import type {
   IntruderAttack, IntruderCreate, IntruderConfig, IntruderPreview, IntruderResult, IntruderResultFilter, IntruderResultRow,
 } from './intruderTypes'
+import type { PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
 import { useAppStore } from '@/store/app'
 
 export class ApiError extends Error {
@@ -75,6 +77,49 @@ export const api = {
     request<Project>('/projects', { method: 'POST', body: JSON.stringify(body) }),
   deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
 
+  // APK reverse engineering
+  listApk: (projectId: string) => request<{ items: ApkAnalysis[]; jadx: boolean }>(`/projects/${projectId}/apk`),
+  getApk: (id: string) => request<{ analysis: ApkAnalysis; jadx: boolean }>(`/apk/${id}`),
+  deleteApk: (id: string) => request<void>(`/apk/${id}`, { method: 'DELETE' }),
+  apkSource: (id: string, cls: string) => request<{ class: string; source: string }>(`/apk/${id}/source?class=${encodeURIComponent(cls)}`),
+  apkCorrelation: (id: string) => request<ApkCorrelation>(`/apk/${id}/correlation`),
+  async uploadApk(projectId: string, file: File): Promise<ApkAnalysis> {
+    const fd = new FormData()
+    fd.set('file', file)
+    const res = await fetch(`/api/v1/projects/${projectId}/apk`, { method: 'POST', body: fd, headers: { Authorization: `Bearer ${token()}` } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? res.statusText)
+    return body as ApkAnalysis
+  },
+
+  // Packet analyzer
+  listPcap: (projectId: string) => request<{ items: PcapCapture[] }>(`/projects/${projectId}/pcap`).then((r) => r.items),
+  getPcap: (id: string) => request<PcapCapture>(`/pcap/${id}`),
+  deletePcap: (id: string) => request<void>(`/pcap/${id}`, { method: 'DELETE' }),
+  pcapTraffic: (id: string) => request<PcapTraffic>(`/pcap/${id}/traffic`),
+  pcapPacket: (id: string, frame: number) => request<PcapPacketDetail>(`/pcap/${id}/packets/${frame}`),
+  pcapStream: (id: string, flow: number) => request<PcapStream>(`/pcap/${id}/flows/${flow}/stream`),
+  async uploadPcap(projectId: string, file: File): Promise<PcapCapture> {
+    const fd = new FormData()
+    fd.set('file', file)
+    const res = await fetch(`/api/v1/projects/${projectId}/pcap`, { method: 'POST', body: fd, headers: { Authorization: `Bearer ${token()}` } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? res.statusText)
+    return body as PcapCapture
+  },
+  async exportPcap(id: string, frames: number[], name: string): Promise<Blob> {
+    const res = await fetch(`/api/v1/pcap/${id}/export`, {
+      method: 'POST',
+      body: JSON.stringify({ frames, name }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+    })
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      throw new ApiError(res.status, body?.error ?? res.statusText)
+    }
+    return res.blob()
+  },
+
   listTestItems: (projectId: string) => request<{ items: TestItem[] }>(`/projects/${projectId}/testbench`).then((r) => r.items),
   createTestItem: (projectId: string, body: TestItemCreate) =>
     request<TestItem>(`/projects/${projectId}/testbench`, { method: 'POST', body: JSON.stringify(body) }),
@@ -111,6 +156,9 @@ export const api = {
   startProxy: (s: Partial<ProxySettings>) => request<ProxyStatus>('/proxy/start', { method: 'POST', body: JSON.stringify(s) }),
   stopProxy: () => request<ProxyStatus>('/proxy/stop', { method: 'POST' }),
   updateProxySettings: (s: ProxySettings) => request<ProxyStatus>('/proxy/settings', { method: 'PUT', body: JSON.stringify(s) }),
+  proxyRules: (projectId: string) => request<{ items: MatchRule[] }>(`/projects/${projectId}/proxy/rules`).then((r) => r.items ?? []),
+  saveProxyRules: (projectId: string, items: MatchRule[]) =>
+    request<{ items: MatchRule[] }>(`/projects/${projectId}/proxy/rules`, { method: 'PUT', body: JSON.stringify({ items }) }).then((r) => r.items ?? []),
   listIntercepts: () => request<{ items: PendingIntercept[] }>('/proxy/intercepts').then((r) => r.items),
   resolveIntercept: (id: string, action: 'forward' | 'drop', raw?: string) =>
     request<void>(`/proxy/intercepts/${id}`, { method: 'POST', body: JSON.stringify({ action, raw }) }),

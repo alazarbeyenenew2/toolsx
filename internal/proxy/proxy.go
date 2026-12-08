@@ -119,6 +119,11 @@ type Inventory interface {
 // ScopeProvider returns the scope matcher for a project.
 type ScopeProvider func(ctx context.Context, projectID uuid.UUID) (*HostMatcher, error)
 
+// RuleStore loads a project's persisted match/replace rules.
+type RuleStore interface {
+	LoadRules(ctx context.Context, projectID uuid.UUID) ([]MatchRule, error)
+}
+
 // Publisher receives real-time events.
 type Publisher interface{ Publish(event.Event) }
 
@@ -129,6 +134,7 @@ type Options struct {
 	Inventory            Inventory
 	Scope                ScopeProvider
 	Publisher            Publisher
+	Rules                RuleStore
 	Log                  *zap.Logger
 	AllowPrivateNetworks bool
 	// SelfPorts are local ports (API, proxy) the proxy must never connect
@@ -160,6 +166,7 @@ type Proxy struct {
 	startedAt time.Time
 	transport *http.Transport
 	verifyTLS bool
+	rules     []compiledRule
 
 	requests atomic.Int64
 	errors   atomic.Int64
@@ -297,11 +304,18 @@ func (p *Proxy) Start(ctx context.Context, addr string, s Settings) error {
 	if err != nil {
 		return err
 	}
+	var rules []MatchRule
+	if p.opts.Rules != nil {
+		if rules, err = p.opts.Rules.LoadRules(ctx, s.ProjectID); err != nil {
+			return fmt.Errorf("loading match/replace rules: %w", err)
+		}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ln != nil {
 		return ErrRunning
 	}
+	p.rules = compileRules(rules)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
@@ -380,6 +394,23 @@ func (p *Proxy) UpdateSettings(ctx context.Context, s Settings) (Settings, error
 	}
 	p.emit("proxy.status", map[string]any{"settings": s})
 	return s, nil
+}
+
+// SetRules replaces the live match/replace rules when projectID is the
+// project the proxy is recording into (rules of other projects are loaded
+// when the proxy is started for them).
+func (p *Proxy) SetRules(projectID uuid.UUID, rules []MatchRule) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.settings.ProjectID == projectID {
+		p.rules = compileRules(rules)
+	}
+}
+
+func (p *Proxy) liveRules() []compiledRule {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.rules
 }
 
 func (p *Proxy) snapshot() (Settings, *HostMatcher, *http.Transport) {

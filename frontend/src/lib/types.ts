@@ -297,6 +297,22 @@ export interface ProxySettings {
   verify_upstream_tls: boolean
 }
 
+export type MatchRuleTarget =
+  | 'request_header' | 'request_body' | 'request_first_line' | 'request_param_name' | 'request_param_value'
+  | 'response_header' | 'response_body' | 'response_first_line'
+
+export interface MatchRule {
+  id: string
+  enabled: boolean
+  target: MatchRuleTarget
+  match: string
+  replace: string
+  regex: boolean
+  ignore_case: boolean
+  in_scope_only: boolean
+  comment: string
+}
+
 export interface ProxyStatus {
   status: {
     implemented: boolean
@@ -346,6 +362,9 @@ export interface HistoryEntry {
   duration_ms: number
   error: string
   created_at: string
+  /** Set when the list was searched in requests/responses. */
+  match_request?: boolean
+  match_response?: boolean
 }
 
 export interface HistoryBody {
@@ -545,4 +564,58 @@ export interface ReportSettings {
   scope_notes: string
   include_fixed: boolean
   updated_at?: string
+}
+
+// --- APK reverse-engineering module ---------------------------------------
+
+export interface ApkPermission { name: string; short: string; dangerous: boolean }
+export interface ApkComponent {
+  type: 'activity' | 'service' | 'receiver' | 'provider'
+  name: string
+  exported: boolean
+  exported_set: boolean
+  permission: string
+  actions: string[] | null
+  categories: string[] | null
+  deep_links: string[] | null
+}
+export interface ApkCert {
+  subject: string; issuer: string; self_signed: boolean; serial_hex: string
+  not_before: string; not_after: string; sig_algorithm: string; sha256: string; scheme: string
+}
+export interface ApkPkgNode {
+  name: string; full: string; classes: number; total: number; library: boolean
+  children?: ApkPkgNode[] | null
+}
+export interface ApkEndpoint { url: string; host: string; scheme: string; count: number }
+export interface ApkSecret { kind: string; preview: string; context: string }
+export interface ApkResult {
+  package: string; version_name: string; version_code: string
+  min_sdk: number; target_sdk: number
+  debuggable: boolean; allow_backup: boolean; cleartext: boolean | null
+  permissions: ApkPermission[] | null
+  components: ApkComponent[] | null
+  certs: ApkCert[] | null
+  endpoints: ApkEndpoint[] | null
+  secrets: ApkSecret[] | null
+  packages: ApkPkgNode
+  classes: string[] | null
+  total_classes: number
+  dex_files: number
+  strings: string[] | null
+  string_count: number
+  warnings: string[] | null
+}
+export interface ApkAnalysis {
+  id: UUID; project_id: UUID; file_name: string; size_bytes: number
+  sha256: string; package: string; created_at: string
+  result?: ApkResult
+}
+
+export interface ApkHostRow { host: string; live_count: number }
+export interface ApkCorrelation {
+  proxy: { status: { running: boolean; listen: string }; browser_proxy: string }
+  declared: ApkHostRow[] | null
+  new_hosts: ApkHostRow[] | null
+  summary: { declared: number; hit: number; new_hosts: number; live_total: number }
 }

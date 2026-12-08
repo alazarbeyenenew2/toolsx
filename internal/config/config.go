@@ -42,6 +42,19 @@ type Config struct {
 		AllowPrivateNetworks bool `mapstructure:"allow_private_networks"`
 		RequireProjectScope  bool `mapstructure:"require_project_scope"`
 	} `mapstructure:"spider"`
+	APK struct {
+		// DataDir stores uploaded APKs and decompiled sources (only used when
+		// JadxPath is set). Keep it out of shared folders.
+		DataDir string `mapstructure:"data_dir"`
+		// JadxPath is the path to the jadx binary. Empty disables the Java
+		// source view; manifest/DEX/cert analysis still works without it.
+		JadxPath string `mapstructure:"jadx_path"`
+	} `mapstructure:"apk"`
+	PCAP struct {
+		// DataDir stores uploaded captures and their per-packet index. Keep it
+		// out of shared folders: captures can contain credentials.
+		DataDir string `mapstructure:"data_dir"`
+	} `mapstructure:"pcap"`
 }
 
 // Load reads configuration. file may be empty.
@@ -61,6 +74,9 @@ func Load(file string) (Config, error) {
 	v.SetDefault("spider.max_concurrent_scans", 3)
 	v.SetDefault("spider.allow_private_networks", false)
 	v.SetDefault("spider.require_project_scope", true)
+	v.SetDefault("apk.data_dir", "data/apk")
+	v.SetDefault("apk.jadx_path", "")
+	v.SetDefault("pcap.data_dir", "data/pcap")
 
 	v.SetEnvPrefix("WSW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
