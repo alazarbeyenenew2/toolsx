@@ -17,6 +17,8 @@ import { NetworkMap, type MapSelection } from '@/components/pcap/NetworkMap'
 import { Ladder } from '@/components/pcap/Ladder'
 import { StreamView } from '@/components/pcap/StreamView'
 import { PacketList } from '@/components/pcap/PacketList'
+import { AppRecordDetail, type AppSel } from '@/components/pcap/AppRecordDetail'
+import { SplitPane } from '@/components/layout/Resizable'
 
 export function PcapPage() {
   const projectId = useAppStore((s) => s.projectId)
@@ -218,8 +220,8 @@ function Analysis({ capture, res, flows, packets, onDelete }: { capture: PcapCap
         <TabsContent value="hosts" className="m-0 h-full overflow-auto">
           <Hosts hosts={hosts} onMap={(h) => { setMapSel({ host: h }); setTab('map') }} onFilter={(h) => { applyFilter(`ip.addr == ${hosts[h].addr}`); setTab('packets') }} />
         </TabsContent>
-        <TabsContent value="app" className="m-0 h-full overflow-auto">
-          <AppRecords res={res} hosts={hosts} onPacket={(f) => { setFrame(f); setTab('packets') }} onFlow={(f) => openFlow(f, 'stream')} />
+        <TabsContent value="app" className="m-0 h-full overflow-hidden">
+          <AppRecords captureId={capture.id} res={res} hosts={hosts} packets={packets} onPacket={(f) => { setFrame(f); setTab('packets') }} onFlow={(f) => openFlow(f, 'stream')} />
         </TabsContent>
         <TabsContent value="creds" className="m-0 h-full overflow-auto">
           <Credentials res={res} hosts={hosts} onPacket={(f) => { setFrame(f); setTab('packets') }} onFlow={(f) => openFlow(f, 'stream')} />
@@ -634,29 +636,43 @@ function Hosts({ hosts, onMap, onFilter }: { hosts: PcapHost[]; onMap: (h: numbe
 
 // --- DNS / HTTP / TLS ------------------------------------------------------
 
-function AppRecords({ res, hosts, onPacket, onFlow }: { res: PcapResult; hosts: PcapHost[]; onPacket: (f: number) => void; onFlow: (f: number) => void }) {
+function AppRecords({ captureId, res, hosts, packets, onPacket, onFlow }: {
+  captureId: string; res: PcapResult; hosts: PcapHost[]; packets: PcapPkt[]; onPacket: (f: number) => void; onFlow: (f: number) => void
+}) {
   const [kind, setKind] = useState<'dns' | 'http' | 'tls'>(() => ((res.http ?? []).length ? 'http' : (res.dns ?? []).length ? 'dns' : 'tls'))
   const [q, setQ] = useState('')
+  const [sel, setSel] = useState<AppSel | null>(null)
   const lq = q.toLowerCase()
   const addr = (i: number) => hosts[i]?.addr ?? '?'
   const dns = (res.dns ?? []).filter((d) => !lq || d.name.toLowerCase().includes(lq) || (d.answers ?? []).some((a) => a.value.includes(lq)))
   const http = (res.http ?? []).filter((h) => !lq || `${h.method} ${h.host}${h.uri} ${h.user_agent}`.toLowerCase().includes(lq))
   const tls = (res.tls ?? []).filter((t) => !lq || `${t.sni} ${t.ja3_hash} ${t.version}`.toLowerCase().includes(lq))
-  return (
-    <div className="p-3">
-      <div className="mb-2 flex items-center gap-1">
-        <Button size="xs" variant={kind === 'dns' ? 'secondary' : 'ghost'} onClick={() => setKind('dns')}>DNS ({(res.dns ?? []).length})</Button>
-        <Button size="xs" variant={kind === 'http' ? 'secondary' : 'ghost'} onClick={() => setKind('http')}>HTTP ({(res.http ?? []).length})</Button>
-        <Button size="xs" variant={kind === 'tls' ? 'secondary' : 'ghost'} onClick={() => setKind('tls')}>TLS ({(res.tls ?? []).length})</Button>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="ml-2 h-7 w-72" />
-      </div>
+  const isSel = (r: object) => sel?.rec === r
+  const rowCls = (r: object) => cn('cursor-pointer border-t border-line', isSel(r) ? 'bg-accent/15' : 'hover:bg-elevated')
+  const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn() }
+  const switchKind = (k: typeof kind) => { setKind(k); setSel(null) }
+
+  // Arrow keys move the selection within the visible list.
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const list: object[] = (kind === 'dns' ? dns : kind === 'http' ? http : tls).slice(0, 3000)
+    if (!list.length) return
+    e.preventDefault()
+    const cur = sel ? list.indexOf(sel.rec) : -1
+    const next = list[Math.max(0, Math.min(list.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1)))]
+    setSel({ kind, rec: next } as AppSel)
+    document.getElementById(`app-row-${list.indexOf(next)}`)?.scrollIntoView({ block: 'nearest' })
+  }
+
+  const table = (
+    <div className="h-full overflow-auto px-3 pb-3 focus:outline-none" tabIndex={0} onKeyDown={onKey}>
       <table className="w-full text-[11.5px]">
         {kind === 'dns' && (
           <>
-            <thead className="text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client</th><th>Query</th><th>Type</th><th>Result</th><th>Answers</th><th className="text-right">Latency</th></tr></thead>
+            <thead className="sticky top-0 bg-bg text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client</th><th>Query</th><th>Type</th><th>Result</th><th>Answers</th><th className="text-right">Latency</th></tr></thead>
             <tbody>
               {dns.slice(0, 3000).map((d, i) => (
-                <tr key={i} onClick={() => onPacket(d.pkt)} className="cursor-pointer border-t border-line hover:bg-elevated">
+                <tr key={i} id={`app-row-${i}`} onClick={() => setSel({ kind: 'dns', rec: d })} className={rowCls(d)}>
                   <td className="tabular py-1 text-faint">{d.t.toFixed(3)}</td>
                   <td className="font-mono text-muted">{addr(d.client)}</td>
                   <td className="max-w-[320px] truncate font-mono text-fg">{d.name}</td>
@@ -671,10 +687,10 @@ function AppRecords({ res, hosts, onPacket, onFlow }: { res: PcapResult; hosts: 
         )}
         {kind === 'http' && (
           <>
-            <thead className="text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client</th><th>Request</th><th>Status</th><th>Type</th><th>User-Agent</th><th className="text-right">Latency</th><th /></tr></thead>
+            <thead className="sticky top-0 bg-bg text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client</th><th>Request</th><th>Status</th><th>Type</th><th>User-Agent</th><th className="text-right">Latency</th><th /></tr></thead>
             <tbody>
               {http.slice(0, 3000).map((h, i) => (
-                <tr key={i} className="border-t border-line hover:bg-elevated">
+                <tr key={i} id={`app-row-${i}`} onClick={() => setSel({ kind: 'http', rec: h })} className={rowCls(h)}>
                   <td className="tabular py-1 text-faint">{h.t.toFixed(3)}</td>
                   <td className="font-mono text-muted">{addr(h.client)}</td>
                   <td className="max-w-[460px] truncate font-mono"><span className="text-accent">{h.method}</span> <span className="text-fg">{h.host}{h.uri}</span></td>
@@ -683,8 +699,8 @@ function AppRecords({ res, hosts, onPacket, onFlow }: { res: PcapResult; hosts: 
                   <td className="max-w-[220px] truncate text-faint">{h.user_agent}</td>
                   <td className="tabular text-right text-muted">{h.latency_ms ? `${h.latency_ms.toFixed(1)} ms` : ''}</td>
                   <td className="whitespace-nowrap text-right">
-                    <Button size="xs" variant="ghost" onClick={() => onPacket(h.pkt)}>Packet</Button>
-                    <Button size="xs" variant="ghost" onClick={() => onFlow(h.flow)}>Stream</Button>
+                    <Button size="xs" variant="ghost" onClick={stop(() => onPacket(h.pkt))}>Packet</Button>
+                    <Button size="xs" variant="ghost" onClick={stop(() => onFlow(h.flow))}>Stream</Button>
                   </td>
                 </tr>
               ))}
@@ -693,10 +709,10 @@ function AppRecords({ res, hosts, onPacket, onFlow }: { res: PcapResult; hosts: 
         )}
         {kind === 'tls' && (
           <>
-            <thead className="text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client → Server</th><th>SNI</th><th>Version</th><th>ALPN</th><th>JA3</th><th>JA3S</th><th /></tr></thead>
+            <thead className="sticky top-0 bg-bg text-left text-[10.5px] uppercase tracking-wider text-faint"><tr><th className="py-1">Time</th><th>Client → Server</th><th>SNI</th><th>Version</th><th>ALPN</th><th>JA3</th><th>JA3S</th><th /></tr></thead>
             <tbody>
               {tls.slice(0, 3000).map((t, i) => (
-                <tr key={i} className="border-t border-line hover:bg-elevated">
+                <tr key={i} id={`app-row-${i}`} onClick={() => setSel({ kind: 'tls', rec: t })} className={rowCls(t)}>
                   <td className="tabular py-1 text-faint">{t.t.toFixed(3)}</td>
                   <td className="font-mono text-muted">{addr(t.client)} → {addr(t.server)}</td>
                   <td className="max-w-[260px] truncate font-mono text-fg">{t.sni || <span className="text-faint">(none)</span>}</td>
@@ -704,13 +720,34 @@ function AppRecords({ res, hosts, onPacket, onFlow }: { res: PcapResult; hosts: 
                   <td className="text-muted">{(t.alpn ?? []).join(', ')}</td>
                   <td className="font-mono text-[10.5px] text-muted" title={t.ja3}>{t.ja3_hash}</td>
                   <td className="font-mono text-[10.5px] text-faint">{t.ja3s}</td>
-                  <td className="text-right"><Button size="xs" variant="ghost" onClick={() => onPacket(t.pkt)}>Packet</Button></td>
+                  <td className="text-right"><Button size="xs" variant="ghost" onClick={stop(() => onPacket(t.pkt))}>Packet</Button></td>
                 </tr>
               ))}
             </tbody>
           </>
         )}
       </table>
+    </div>
+  )
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-1 px-3 pb-2 pt-3">
+        <Button size="xs" variant={kind === 'dns' ? 'secondary' : 'ghost'} onClick={() => switchKind('dns')}>DNS ({(res.dns ?? []).length})</Button>
+        <Button size="xs" variant={kind === 'http' ? 'secondary' : 'ghost'} onClick={() => switchKind('http')}>HTTP ({(res.http ?? []).length})</Button>
+        <Button size="xs" variant={kind === 'tls' ? 'secondary' : 'ghost'} onClick={() => switchKind('tls')}>TLS ({(res.tls ?? []).length})</Button>
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="ml-2 h-7 w-72" />
+        {!sel && <span className="ml-auto text-[11px] text-faint">Click a row to see its details</span>}
+      </div>
+      <SplitPane id="pcap.app.detail" direction="vertical" initial={50} min={15} max={85} sized="second" className="flex-1">
+        {table}
+        {sel && (
+          <div className="h-full border-t border-line">
+            <AppRecordDetail captureId={captureId} sel={sel} hosts={hosts} packets={packets}
+              onClose={() => setSel(null)} onPacket={onPacket} onFlow={onFlow} />
+          </div>
+        )}
+      </SplitPane>
     </div>
   )
 }

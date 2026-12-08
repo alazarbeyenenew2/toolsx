@@ -111,7 +111,7 @@ export function PacketList({ captureId, packets, rows, hosts, selected, onSelect
   )
 }
 
-function PacketDetail({ captureId, pkt, onFollow, onLadder }: { captureId: string; pkt: PcapPkt; onFollow: (f: number) => void; onLadder: (f: number) => void }) {
+export function PacketDetail({ captureId, pkt, onFollow, onLadder }: { captureId: string; pkt: PcapPkt; onFollow?: (f: number) => void; onLadder?: (f: number) => void }) {
   const q = usePcapPacket(captureId, pkt.i)
   const [open, setOpen] = useState<Record<number, boolean>>({})
   const [hi, setHi] = useState<{ start: number; end: number } | null>(null)
@@ -129,10 +129,12 @@ function PacketDetail({ captureId, pkt, onFollow, onLadder }: { captureId: strin
   return (
     <div className="grid h-full grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="min-h-0 overflow-auto border-r border-line p-2 text-[11.5px]">
-        <div className="mb-1.5 flex items-center gap-1">
-          {pkt.f >= 0 && <Button size="xs" variant="secondary" onClick={() => onFollow(pkt.f)}><Waypoints /> Follow stream</Button>}
-          {pkt.f >= 0 && <Button size="xs" variant="ghost" onClick={() => onLadder(pkt.f)}><GitBranch /> Sequence diagram</Button>}
-        </div>
+        {pkt.f >= 0 && (onFollow || onLadder) && (
+          <div className="mb-1.5 flex items-center gap-1">
+            {onFollow && <Button size="xs" variant="secondary" onClick={() => onFollow(pkt.f)}><Waypoints /> Follow stream</Button>}
+            {onLadder && <Button size="xs" variant="ghost" onClick={() => onLadder(pkt.f)}><GitBranch /> Sequence diagram</Button>}
+          </div>
+        )}
         {layers.map((l, i) => (
           <div key={i} className="mb-0.5">
             <button className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-elevated"
