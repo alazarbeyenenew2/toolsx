@@ -26,6 +26,7 @@ import (
 	"wsw/internal/event"
 	"wsw/internal/history"
 	"wsw/internal/intruder"
+	"wsw/internal/netmap"
 	"wsw/internal/pcap"
 	"wsw/internal/project"
 	"wsw/internal/proxy"
@@ -218,11 +219,26 @@ func run(cfgFile string) error {
 	pcapSvc.SetLiveCapture(cfg.PCAP.LiveCapture)
 	defer pcapSvc.CloseLive()
 
+	nm := netmap.NewService(pool, bus, log, netmap.Config{
+		AllowPrivateNetworks: cfg.NetMap.AllowPrivateNetworks,
+		RequireProjectScope:  cfg.Spider.RequireProjectScope,
+		MaxConcurrentScans:   cfg.NetMap.MaxConcurrentScans,
+	}, func(ctx context.Context, id uuid.UUID) ([]string, error) {
+		p, err := projects.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return project.AllowedHosts(p.Scopes), nil
+	})
+	if err := nm.RecoverInterrupted(ctx); err != nil {
+		log.Warn("netmap: recover interrupted", zap.Error(err))
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Server.Addr,
 		Handler: server.New(cfg, log, server.Deps{
 			Pool: pool, Projects: projects, Scans: scans, Endpoints: endpoints, Bus: bus,
-			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc,
+			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc, NetMap: nm,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -244,6 +260,7 @@ func run(cfgFile string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	scans.Shutdown(shutdownCtx)
+	nm.Shutdown(shutdownCtx)
 	return srv.Shutdown(shutdownCtx)
 }
 

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Bug, ListTree, ArrowLeftRight, History, FolderKanban, Settings, ShieldCheck,
-  PanelRightClose, PanelRightOpen, Wifi, WifiOff, Plus, Repeat, Crosshair, Diff, FileText, FlaskConical, Binary, KeyRound, Smartphone, Network, X,
+  PanelRightClose, PanelRightOpen, Wifi, WifiOff, Plus, Repeat, Crosshair, Diff, FileText, FlaskConical, Binary, KeyRound, Smartphone, Network, Radar, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store/app'
@@ -29,6 +29,7 @@ const nav = [
   { to: '/jwt', label: 'JWT', icon: KeyRound },
   { to: '/apk', label: 'APK Analyzer', icon: Smartphone },
   { to: '/packets', label: 'Packet Analyzer', icon: Network },
+  { to: '/netmap', label: 'Network Map', icon: Radar },
   { to: '/report', label: 'Report', icon: FileText },
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/settings', label: 'Settings', icon: Settings },

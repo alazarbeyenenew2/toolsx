@@ -84,6 +84,8 @@ optional YAML file can be passed with `-config`.
 | `WSW_PROXY_PUBLIC_ADDR` | = `WSW_PROXY_ADDR` | Address shown to users for browser configuration |
 | `WSW_PROXY_BODY_RETENTION` | `262144` | Max bytes of each request/response body kept in HTTP history |
 | `WSW_PROXY_CA_DIR` | `data/ca` (`/app/data/ca` in Docker, `appdata` volume) | Proxy CA files: `ca.crt` (public) and `ca.key` (0600, never served) |
+| `WSW_NETMAP_ALLOW_PRIVATE_NETWORKS` | `true` | Lets Network Map scans reach RFC1918/loopback addresses. Link-local and cloud metadata are always blocked |
+| `WSW_NETMAP_MAX_CONCURRENT_SCANS` | `2` | Network Map scans running at once |
 
 Compose-only: `POSTGRES_PASSWORD`, `POSTGRES_PORT` (5433), `WSW_PORT` (8090).
 

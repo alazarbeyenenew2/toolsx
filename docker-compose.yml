@@ -48,6 +48,7 @@ services:
       # including the proxy). Use `network_mode: host` to see the host's
       # interfaces instead, or set false to turn the feature off.
       WSW_PCAP_LIVE_CAPTURE: ${WSW_PCAP_LIVE_CAPTURE:-true}
+      WSW_NETMAP_ALLOW_PRIVATE_NETWORKS: ${WSW_NETMAP_ALLOW_PRIVATE_NETWORKS:-true}
     volumes:
       - appdata:/app/data
     cap_add:

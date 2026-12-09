@@ -266,3 +266,21 @@ export function useDeletePcap(projectId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['pcap', projectId] }),
   })
 }
+
+// --- Network map ----------------------------------------------------------
+
+export function useNetmapDefaults() {
+  return useQuery({ queryKey: ['netmap-defaults'], queryFn: () => api.netmapDefaults(), staleTime: 60_000 })
+}
+
+export function useNetmapList(projectId: string) {
+  return useQuery({ queryKey: ['netmap', projectId], queryFn: () => api.listNetmap(projectId), enabled: !!projectId })
+}
+
+export function useNetmapScan(id: string) {
+  return useQuery({
+    queryKey: ['netmap-scan', id], queryFn: () => api.getNetmap(id), enabled: !!id,
+    // Live events refresh it; poll slowly as a fallback while it runs.
+    refetchInterval: (q) => (q.state.data?.status === 'running' ? 4000 : false),
+  })
+}

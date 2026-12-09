@@ -21,6 +21,7 @@ import (
 	"wsw/internal/history"
 	"wsw/internal/intruder"
 	"wsw/internal/middleware"
+	"wsw/internal/netmap"
 	"wsw/internal/pcap"
 	"wsw/internal/project"
 	"wsw/internal/proxy"
@@ -50,6 +51,7 @@ type Server struct {
 	testbench *testbench.Service
 	apk       *apk.Service
 	pcap      *pcap.Service
+	netmap    *netmap.Service
 }
 
 // Deps groups the services the HTTP layer uses.
@@ -69,11 +71,12 @@ type Deps struct {
 	Testbench *testbench.Service
 	APK       *apk.Service
 	PCAP      *pcap.Service
+	NetMap    *netmap.Service
 }
 
 func New(cfg config.Config, log *zap.Logger, d Deps) *Server {
 	return &Server{cfg: cfg, log: log, pool: d.Pool, projects: d.Projects, scans: d.Scans, endpoints: d.Endpoints, bus: d.Bus,
-		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP}
+		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP, netmap: d.NetMap}
 }
 
 // Handler builds the HTTP router.
@@ -187,6 +190,13 @@ func (s *Server) Handler() http.Handler {
 	api.POST("/capture/:id/stop", s.stopLive)
 	api.POST("/capture/:id/snapshot", s.snapshotLive)
 	api.DELETE("/capture/:id", s.discardLive)
+
+	api.GET("/netmap/defaults", s.netmapDefaults)
+	api.GET("/projects/:id/netmap", s.listNetmap)
+	api.POST("/projects/:id/netmap", s.startNetmap)
+	api.GET("/netmap/:id", s.getNetmap)
+	api.POST("/netmap/:id/stop", s.stopNetmap)
+	api.DELETE("/netmap/:id", s.deleteNetmap)
 
 	api.GET("/report/vuln-types", s.vulnTypes)
 	api.GET("/projects/:id/findings", s.listFindings)

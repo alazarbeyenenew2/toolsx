@@ -13,7 +13,7 @@ export function useProjectEvents(projectId: string) {
   const ingest = useAppStore((s) => s.ingest)
   const setWsState = useAppStore((s) => s.setWsState)
   const qc = useQueryClient()
-  const dirty = useRef({ endpoints: false, scans: false, history: false, intruder: '' as string })
+  const dirty = useRef({ endpoints: false, scans: false, history: false, intruder: '' as string, netmap: new Set<string>() })
 
   useEffect(() => {
     if (!projectId || !token) return
@@ -45,6 +45,10 @@ export function useProjectEvents(projectId: string) {
           // Interception must feel immediate: refresh right away.
           qc.invalidateQueries({ queryKey: ['intercepts'] })
           qc.invalidateQueries({ queryKey: ['proxy-status'] })
+        }
+        if (e.event.startsWith('netmap.')) {
+          dirty.current.netmap.add(e.scan_id ?? '')
+          if (e.event === 'netmap.status') qc.invalidateQueries({ queryKey: ['netmap', projectId] })
         }
         if (e.event === 'proxy.status') qc.invalidateQueries({ queryKey: ['proxy-status'] })
         if (e.event.startsWith('intruder.')) {
@@ -89,6 +93,11 @@ export function useProjectEvents(projectId: string) {
         qc.invalidateQueries({ queryKey: ['targets', projectId] })
         qc.invalidateQueries({ queryKey: ['scan'] })
         qc.invalidateQueries({ queryKey: ['projects'] })
+      }
+      if (dirty.current.netmap.size) {
+        for (const id of dirty.current.netmap) if (id) qc.invalidateQueries({ queryKey: ['netmap-scan', id] })
+        dirty.current.netmap.clear()
+        qc.invalidateQueries({ queryKey: ['netmap', projectId] })
       }
       if (dirty.current.intruder) {
         const attackId = dirty.current.intruder

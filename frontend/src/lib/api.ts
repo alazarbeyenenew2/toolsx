@@ -13,6 +13,7 @@ import type {
   IntruderAttack, IntruderCreate, IntruderConfig, IntruderPreview, IntruderResult, IntruderResultFilter, IntruderResultRow,
 } from './intruderTypes'
 import type { LiveEnv, LiveInfo, LiveOptions, LiveView, PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
+import type { NetDefaults, NetScan, NetScanCreate } from './netmapTypes'
 import { useAppStore } from '@/store/app'
 
 export class ApiError extends Error {
@@ -93,6 +94,12 @@ export const api = {
   },
 
   // Packet analyzer
+  netmapDefaults: () => request<NetDefaults>('/netmap/defaults'),
+  listNetmap: (projectId: string) => request<{ items: NetScan[] }>(`/projects/${projectId}/netmap`).then((r) => r.items),
+  startNetmap: (projectId: string, body: NetScanCreate) => request<NetScan>(`/projects/${projectId}/netmap`, { method: 'POST', body: JSON.stringify(body) }),
+  getNetmap: (id: string) => request<NetScan>(`/netmap/${id}`),
+  stopNetmap: (id: string) => request<void>(`/netmap/${id}/stop`, { method: 'POST' }),
+  deleteNetmap: (id: string) => request<void>(`/netmap/${id}`, { method: 'DELETE' }),
   listPcap: (projectId: string) => request<{ items: PcapCapture[] }>(`/projects/${projectId}/pcap`).then((r) => r.items),
   getPcap: (id: string) => request<PcapCapture>(`/pcap/${id}`),
   deletePcap: (id: string) => request<void>(`/pcap/${id}`, { method: 'DELETE' }),

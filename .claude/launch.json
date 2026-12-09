@@ -20,6 +20,15 @@
         "WSW_API_URL=http://127.0.0.1:8091 npm --prefix frontend run dev -- --port 5174 --strictPort"
       ],
       "port": 5174
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "set -a; . ./.env; set +a; WSW_DATABASE_URL=\"postgres://wsw:${POSTGRES_PASSWORD}@localhost:${POSTGRES_PORT:-5433}/wsw?sslmode=disable\" go run ./cmd/api"
+      ],
+      "port": 8090
     }
   ]
 }

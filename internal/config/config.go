@@ -58,6 +58,13 @@ type Config struct {
 		// (needs CAP_NET_RAW, or dumpcap/tcpdump with capture permission).
 		LiveCapture bool `mapstructure:"live_capture"`
 	} `mapstructure:"pcap"`
+	NetMap struct {
+		// AllowPrivateNetworks lets network mapping scans reach RFC1918 and
+		// loopback addresses (on by default: mapping is mostly for LANs).
+		// Link-local and cloud metadata addresses are always blocked.
+		AllowPrivateNetworks bool `mapstructure:"allow_private_networks"`
+		MaxConcurrentScans   int  `mapstructure:"max_concurrent_scans"`
+	} `mapstructure:"netmap"`
 }
 
 // Load reads configuration. file may be empty.
@@ -81,6 +88,8 @@ func Load(file string) (Config, error) {
 	v.SetDefault("apk.jadx_path", "")
 	v.SetDefault("pcap.data_dir", "data/pcap")
 	v.SetDefault("pcap.live_capture", true)
+	v.SetDefault("netmap.allow_private_networks", true)
+	v.SetDefault("netmap.max_concurrent_scans", 2)
 
 	v.SetEnvPrefix("WSW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
