@@ -3,6 +3,7 @@ package endpoint_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"strings"
@@ -268,10 +269,21 @@ func TestProjectDeleteWithMultiScanSources(t *testing.T) {
 	if err := ps.Delete(ctx, p.ID); err != nil {
 		t.Fatalf("project delete failed: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM projects WHERE id = $1`, p.ID).Scan(&n); err != nil {
-		t.Fatal(err)
+	// Hidden immediately, purged in the background.
+	if _, err := ps.Get(ctx, p.ID); !errors.Is(err, project.ErrNotFound) {
+		t.Fatalf("deleted project still visible: %v", err)
 	}
-	if n != 0 {
-		t.Fatalf("project not deleted, %d rows remain", n)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM projects WHERE id = $1`, p.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("project not purged, %d rows remain", n)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

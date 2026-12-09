@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.uber.org/zap"
 
 	"wsw/internal/storage/db"
 )
@@ -45,9 +46,15 @@ type Project struct {
 type Service struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	log  *zap.Logger
 }
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, q: db.New(pool)} }
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, q: db.New(pool), log: zap.NewNop()}
+}
+
+// SetLogger sets the logger used for background purge errors.
+func (s *Service) SetLogger(l *zap.Logger) { s.log = l }
 
 // NormalizeScopeHost validates a scope host entry ("example.com",
 // "example.com:8443"). Schemes and paths are stripped.
@@ -146,14 +153,67 @@ func (s *Service) List(ctx context.Context) ([]Project, error) {
 	return out, nil
 }
 
+// Delete hides the project immediately and removes its data in the
+// background: a large project's cascade takes minutes, far longer than a
+// request may run. An interrupted purge is resumed by PurgeDeleted at startup.
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
-	n, err := s.q.DeleteProject(ctx, id)
+	n, err := s.q.MarkProjectDeleted(ctx, id)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return ErrNotFound
 	}
+	go func() {
+		if err := s.purge(context.Background(), id); err != nil {
+			s.log.Error("purge deleted project", zap.Stringer("project_id", id), zap.Error(err))
+		}
+	}()
+	return nil
+}
+
+// PurgeDeleted finishes purging projects whose deletion was interrupted.
+// It runs in the background and returns immediately.
+func (s *Service) PurgeDeleted(ctx context.Context) error {
+	ids, err := s.q.ListDeletedProjectIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	go func() {
+		for _, id := range ids {
+			if err := s.purge(ctx, id); err != nil {
+				s.log.Error("purge deleted project", zap.Stringer("project_id", id), zap.Error(err))
+			}
+		}
+	}()
+	return nil
+}
+
+// purge removes a soft-deleted project's rows. Each step is idempotent so an
+// interrupted purge can simply be rerun. The bulk child deletes come first so
+// the final DELETE's per-row cascades have nothing left to do.
+func (s *Service) purge(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	steps := []func(context.Context, uuid.UUID) error{
+		s.q.PurgeProjectSourcesByScan,
+		s.q.PurgeProjectSourcesByEndpoint,
+		s.q.PurgeProjectObservations,
+		s.q.PurgeProjectFormFields,
+		s.q.PurgeProjectForms,
+		s.q.PurgeProjectParameters,
+	}
+	for _, step := range steps {
+		if err := step(ctx, id); err != nil {
+			return err
+		}
+	}
+	if _, err := s.q.DeleteProject(ctx, id); err != nil {
+		return err
+	}
+	s.log.Info("purged deleted project", zap.Stringer("project_id", id), zap.Duration("took", time.Since(start)))
 	return nil
 }
 

@@ -80,6 +80,10 @@ func run(cfgFile string) error {
 
 	bus := event.NewBus()
 	projects := project.NewService(pool)
+	projects.SetLogger(log)
+	if err := projects.PurgeDeleted(ctx); err != nil {
+		return err
+	}
 	endpoints := endpoint.NewService(pool)
 	scans := scan.NewManager(pool, projects, wordlists, bus, log, scan.Options{
 		MaxConcurrentScans:   cfg.Spider.MaxConcurrentScans,

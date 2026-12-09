@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApkAnalysis struct {
+	ID        uuid.UUID `json:"id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	FileName  string    `json:"file_name"`
+	SizeBytes int64     `json:"size_bytes"`
+	Sha256    string    `json:"sha256"`
+	Package   string    `json:"package"`
+	Result    []byte    `json:"result"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Endpoint struct {
 	ID                       uuid.UUID   `json:"id"`
 	ProjectID                uuid.UUID   `json:"project_id"`
@@ -167,12 +178,51 @@ type IntruderResult struct {
 	CreatedAt             time.Time   `json:"created_at"`
 }
 
+type NetmapHost struct {
+	ScanID    uuid.UUID `json:"scan_id"`
+	Ip        string    `json:"ip"`
+	Hostname  string    `json:"hostname"`
+	LatencyMs float64   `json:"latency_ms"`
+	Ports     []byte    `json:"ports"`
+	FoundAt   time.Time `json:"found_at"`
+}
+
+type NetmapScan struct {
+	ID         uuid.UUID  `json:"id"`
+	ProjectID  uuid.UUID  `json:"project_id"`
+	Name       string     `json:"name"`
+	Targets    string     `json:"targets"`
+	Options    []byte     `json:"options"`
+	Status     string     `json:"status"`
+	TotalHosts int32      `json:"total_hosts"`
+	DoneHosts  int32      `json:"done_hosts"`
+	UpHosts    int32      `json:"up_hosts"`
+	OpenPorts  int32      `json:"open_ports"`
+	Error      string     `json:"error"`
+	CreatedAt  time.Time  `json:"created_at"`
+	StartedAt  *time.Time `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+}
+
+type PcapAnalysis struct {
+	ID        uuid.UUID `json:"id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	FileName  string    `json:"file_name"`
+	SizeBytes int64     `json:"size_bytes"`
+	Sha256    string    `json:"sha256"`
+	Packets   int32     `json:"packets"`
+	Duration  float64   `json:"duration"`
+	Result    []byte    `json:"result"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Project struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	DeletedAt   *time.Time `json:"deleted_at"`
 }
 
 type ProjectScope struct {
@@ -209,6 +259,12 @@ type ProxyHistory struct {
 	ResponseSize          int64       `json:"response_size"`
 	ContentType           string      `json:"content_type"`
 	Error                 string      `json:"error"`
+}
+
+type ProxyMatchRule struct {
+	ProjectID uuid.UUID `json:"project_id"`
+	Rules     []byte    `json:"rules"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type RepeaterRun struct {
@@ -276,6 +332,46 @@ type ScanEvent struct {
 	EventType string    `json:"event_type"`
 	Payload   []byte    `json:"payload"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type SubdomainResult struct {
+	ScanID  uuid.UUID `json:"scan_id"`
+	Name    string    `json:"name"`
+	Ips     []string  `json:"ips"`
+	Cname   string    `json:"cname"`
+	Sources []string  `json:"sources"`
+	FoundAt time.Time `json:"found_at"`
+}
+
+type SubdomainScan struct {
+	ID          uuid.UUID  `json:"id"`
+	ProjectID   uuid.UUID  `json:"project_id"`
+	Domain      string     `json:"domain"`
+	Options     []byte     `json:"options"`
+	Status      string     `json:"status"`
+	Total       int32      `json:"total"`
+	Done        int32      `json:"done"`
+	Found       int32      `json:"found"`
+	WildcardIps []string   `json:"wildcard_ips"`
+	Notes       []string   `json:"notes"`
+	CreatedAt   time.Time  `json:"created_at"`
+	FinishedAt  *time.Time `json:"finished_at"`
+}
+
+type TestItem struct {
+	ID         uuid.UUID `json:"id"`
+	ProjectID  uuid.UUID `json:"project_id"`
+	Name       string    `json:"name"`
+	Method     string    `json:"method"`
+	Url        string    `json:"url"`
+	RawRequest string    `json:"raw_request"`
+	Origin     string    `json:"origin"`
+	Vulns      []string  `json:"vulns"`
+	Severity   string    `json:"severity"`
+	Status     string    `json:"status"`
+	Note       string    `json:"note"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type Wordlist struct {

@@ -37,7 +37,7 @@ func (q *Queries) AddProjectScope(ctx context.Context, arg AddProjectScopeParams
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (id, name, description)
 VALUES ($1, $2, $3)
-RETURNING id, name, description, created_at, updated_at
+RETURNING id, name, description, created_at, updated_at, deleted_at
 `
 
 type CreateProjectParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -72,7 +73,7 @@ func (q *Queries) DeleteProject(ctx context.Context, id uuid.UUID) (int64, error
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, name, description, created_at, updated_at FROM projects WHERE id = $1
+SELECT id, name, description, created_at, updated_at, deleted_at FROM projects WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -84,8 +85,33 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const listDeletedProjectIDs = `-- name: ListDeletedProjectIDs :many
+SELECT id FROM projects WHERE deleted_at IS NOT NULL
+`
+
+func (q *Queries) ListDeletedProjectIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listDeletedProjectIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listProjectScopes = `-- name: ListProjectScopes :many
@@ -119,7 +145,7 @@ func (q *Queries) ListProjectScopes(ctx context.Context, projectID uuid.UUID) ([
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, name, description, created_at, updated_at FROM projects ORDER BY created_at DESC
+SELECT id, name, description, created_at, updated_at, deleted_at FROM projects WHERE deleted_at IS NULL ORDER BY created_at DESC
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -137,6 +163,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -146,6 +173,18 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const markProjectDeleted = `-- name: MarkProjectDeleted :execrows
+UPDATE projects SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) MarkProjectDeleted(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, markProjectDeleted, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const projectSummary = `-- name: ProjectSummary :one
@@ -164,4 +203,62 @@ func (q *Queries) ProjectSummary(ctx context.Context, projectID uuid.UUID) (Proj
 	var i ProjectSummaryRow
 	err := row.Scan(&i.EndpointCount, &i.ScanCount)
 	return i, err
+}
+
+const purgeProjectFormFields = `-- name: PurgeProjectFormFields :exec
+DELETE FROM form_fields WHERE form_id IN (
+    SELECT f.id FROM forms f JOIN endpoints e ON e.id = f.endpoint_id WHERE e.project_id = $1)
+`
+
+func (q *Queries) PurgeProjectFormFields(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectFormFields, projectID)
+	return err
+}
+
+const purgeProjectForms = `-- name: PurgeProjectForms :exec
+DELETE FROM forms WHERE endpoint_id IN (SELECT id FROM endpoints WHERE project_id = $1)
+`
+
+func (q *Queries) PurgeProjectForms(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectForms, projectID)
+	return err
+}
+
+const purgeProjectObservations = `-- name: PurgeProjectObservations :exec
+DELETE FROM endpoint_observations WHERE endpoint_id IN (SELECT id FROM endpoints WHERE project_id = $1)
+`
+
+func (q *Queries) PurgeProjectObservations(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectObservations, projectID)
+	return err
+}
+
+const purgeProjectParameters = `-- name: PurgeProjectParameters :exec
+DELETE FROM endpoint_parameters WHERE endpoint_id IN (SELECT id FROM endpoints WHERE project_id = $1)
+`
+
+func (q *Queries) PurgeProjectParameters(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectParameters, projectID)
+	return err
+}
+
+const purgeProjectSourcesByEndpoint = `-- name: PurgeProjectSourcesByEndpoint :exec
+DELETE FROM endpoint_sources WHERE endpoint_id IN (SELECT id FROM endpoints WHERE project_id = $1)
+`
+
+func (q *Queries) PurgeProjectSourcesByEndpoint(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectSourcesByEndpoint, projectID)
+	return err
+}
+
+const purgeProjectSourcesByScan = `-- name: PurgeProjectSourcesByScan :exec
+
+DELETE FROM endpoint_sources WHERE scan_id IN (SELECT id FROM scans WHERE project_id = $1)
+`
+
+// Purge steps for a soft-deleted project. Child rows are removed with
+// set-based deletes first so the final DELETE's cascades find nothing.
+func (q *Queries) PurgeProjectSourcesByScan(ctx context.Context, projectID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeProjectSourcesByScan, projectID)
+	return err
 }
