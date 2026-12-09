@@ -117,7 +117,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 			ex.Error = "dropped by user"
 			p.finish(ex, header, body, nil, nil, start, inScope, settings)
 			if r.Context().Err() == nil {
-				http.Error(w, "Request dropped by WSW proxy", http.StatusBadGateway)
+				http.Error(w, "Request dropped by ToolsX proxy", http.StatusBadGateway)
 			}
 			return
 		}
@@ -156,7 +156,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 			if errors.Is(err, spider.ErrBlockedDestination) {
 				code = http.StatusForbidden
 			}
-			http.Error(w, "WSW proxy: "+ex.Error, code)
+			http.Error(w, "ToolsX proxy: "+ex.Error, code)
 		}
 		return
 	}
@@ -207,7 +207,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request, isTLS bool, c
 			ex.Error = "response dropped by user"
 			p.finish(ex, header, body, respHeader, respBody, start, inScope, settings, status)
 			if r.Context().Err() == nil {
-				http.Error(w, "Response dropped by WSW proxy", http.StatusBadGateway)
+				http.Error(w, "Response dropped by ToolsX proxy", http.StatusBadGateway)
 			}
 			return
 		}
@@ -411,7 +411,7 @@ func (p *Proxy) handleUpgrade(w http.ResponseWriter, r *http.Request, u *url.URL
 	if err != nil {
 		ex.Error = upstreamError(err)
 		p.finish(ex, header, nil, nil, nil, start, scope.Match(u), s)
-		http.Error(w, "WSW proxy: "+ex.Error, http.StatusBadGateway)
+		http.Error(w, "ToolsX proxy: "+ex.Error, http.StatusBadGateway)
 		return
 	}
 	defer up.Close()
@@ -423,13 +423,13 @@ func (p *Proxy) handleUpgrade(w http.ResponseWriter, r *http.Request, u *url.URL
 	out.Header.Del("Proxy-Connection")
 	out.Header.Del("Proxy-Authorization")
 	if err := out.Write(up); err != nil {
-		http.Error(w, "WSW proxy: upstream write failed", http.StatusBadGateway)
+		http.Error(w, "ToolsX proxy: upstream write failed", http.StatusBadGateway)
 		return
 	}
 	br := bufio.NewReader(up)
 	resp, err := http.ReadResponse(br, out)
 	if err != nil {
-		http.Error(w, "WSW proxy: bad upstream handshake", http.StatusBadGateway)
+		http.Error(w, "ToolsX proxy: bad upstream handshake", http.StatusBadGateway)
 		return
 	}
 	client, cbuf, err := hj.Hijack()

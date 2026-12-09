@@ -166,8 +166,8 @@ func (c *CA) Generate(regenerate bool) (CAInfo, error) {
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
-			CommonName:         "WSW Local Proxy CA " + suffix,
-			Organization:       []string{"Web Security Workbench (local testing)"},
+			CommonName:         "ToolsX Local Proxy CA " + suffix,
+			Organization:       []string{"ToolsX (local testing)"},
 			OrganizationalUnit: []string{"Generated locally - do not distribute"},
 		},
 		NotBefore:             now.Add(-1 * time.Hour),
@@ -326,7 +326,7 @@ func (c *CA) LeafFor(host string) (*tls.Certificate, error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: host, Organization: []string{"Web Security Workbench (local testing)"}},
+		Subject:               pkix.Name{CommonName: host, Organization: []string{"ToolsX (local testing)"}},
 		NotBefore:             now.Add(-1 * time.Hour),
 		NotAfter:              notAfter,
 		KeyUsage:              x509.KeyUsageDigitalSignature,

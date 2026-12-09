@@ -1,4 +1,4 @@
-// Command api runs the Web Security Testing Workbench API server.
+// Command api runs the ToolsX API server.
 package main
 
 import (

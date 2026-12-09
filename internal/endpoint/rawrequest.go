@@ -44,7 +44,7 @@ func (s *Service) RawRequest(ctx context.Context, id uuid.UUID) (uuid.UUID, stri
 		}
 	}
 	if h.Get("User-Agent") == "" {
-		h.Set("User-Agent", "WSW-Repeater")
+		h.Set("User-Agent", "ToolsX-Repeater")
 	}
 	if h.Get("Accept") == "" {
 		h.Set("Accept", "*/*")

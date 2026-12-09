@@ -1,4 +1,4 @@
-# Web Security Testing Workbench — local stack.
+# ToolsX — local stack.
 # Usage: cp .env.example .env && docker compose up --build
 services:
   postgres:

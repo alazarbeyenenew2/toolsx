@@ -114,14 +114,14 @@ function InstallGuide() {
             <Steps items={[
               'Recommended: use a separate Firefox profile for testing (about:profiles → Create a New Profile).',
               'Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import…',
-              'Select wsw-proxy-ca.crt and tick "Trust this CA to identify websites".',
-              'To remove it later: the same dialog → select "WSW Local Proxy CA …" → Delete or Distrust.',
+              'Select toolsx-proxy-ca.crt and tick "Trust this CA to identify websites".',
+              'To remove it later: the same dialog → select "ToolsX Local Proxy CA …" → Delete or Distrust.',
             ]} />
           </TabsContent>
           <TabsContent value="chrome">
             <Steps items={[
               'chrome://certificate-manager (or Settings → Privacy and security → Security → Manage certificates).',
-              'Local certificates → Custom → Installed by you → Import, then choose wsw-proxy-ca.crt.',
+              'Local certificates → Custom → Installed by you → Import, then choose toolsx-proxy-ca.crt.',
               'Enable "Trust this certificate for identifying websites".',
               'Remove it from the same page when you are finished testing.',
             ]} />
@@ -129,19 +129,19 @@ function InstallGuide() {
           <TabsContent value="linux">
             <div className="space-y-2 text-[12px] text-muted">
               <p>System-wide trust (Debian/Ubuntu); affects every program on the machine:</p>
-              <Code>{'sudo cp wsw-proxy-ca.crt /usr/local/share/ca-certificates/\nsudo update-ca-certificates'}</Code>
+              <Code>{'sudo cp toolsx-proxy-ca.crt /usr/local/share/ca-certificates/\nsudo update-ca-certificates'}</Code>
               <p>Remove:</p>
-              <Code>{'sudo rm /usr/local/share/ca-certificates/wsw-proxy-ca.crt\nsudo update-ca-certificates --fresh'}</Code>
+              <Code>{'sudo rm /usr/local/share/ca-certificates/toolsx-proxy-ca.crt\nsudo update-ca-certificates --fresh'}</Code>
             </div>
           </TabsContent>
           <TabsContent value="macos">
             <div className="space-y-2 text-[12px] text-muted">
               <Steps items={[
-                'Open wsw-proxy-ca.crt (Keychain Access) and add it to the "login" keychain.',
-                'Double-click "WSW Local Proxy CA …" → Trust → "When using this certificate: Always Trust".',
+                'Open toolsx-proxy-ca.crt (Keychain Access) and add it to the "login" keychain.',
+                'Double-click "ToolsX Local Proxy CA …" → Trust → "When using this certificate: Always Trust".',
               ]} />
               <p>Or from a terminal:</p>
-              <Code>{'security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db wsw-proxy-ca.crt'}</Code>
+              <Code>{'security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db toolsx-proxy-ca.crt'}</Code>
             </div>
           </TabsContent>
           <TabsContent value="windows">
@@ -151,7 +151,7 @@ function InstallGuide() {
                 'Choose "Current User" → "Place all certificates in the following store" → Trusted Root Certification Authorities.',
               ]} />
               <p>Or in PowerShell:</p>
-              <Code>{'Import-Certificate -FilePath .\\wsw-proxy-ca.cer -CertStoreLocation Cert:\\CurrentUser\\Root'}</Code>
+              <Code>{'Import-Certificate -FilePath .\\toolsx-proxy-ca.cer -CertStoreLocation Cert:\\CurrentUser\\Root'}</Code>
             </div>
           </TabsContent>
         </div>

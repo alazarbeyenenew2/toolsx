@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Copy, KeyRound, ShieldAlert } from 'lucide-react'
-import { api } from '@/lib/api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { Copy, FileUp, KeyRound, ShieldAlert, X } from 'lucide-react'
 import { useAppStore } from '@/store/app'
 import { Button, Input, Select } from '@/components/ui'
 import { SeverityPill } from '@/components/report/severity'
 import { PageHeader } from './common'
-import { analyzeJwt, craftAlgConfusion, craftNone, decodeJwt, fmtTime, signHS, verifyHS, type DecodedJwt } from '@/lib/jwt'
-
-const SAMPLE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
+import { analyzeJwt, COMMON_SECRETS, craftAlgConfusion, craftNone, crackHS, decodeJwt, fmtTime, parseSecretList, signHS, verifyHS, type DecodedJwt } from '@/lib/jwt'
 
 function Section({ title, children, icon }: { title: string; children: React.ReactNode; icon?: React.ReactNode }) {
   return (
@@ -29,7 +26,9 @@ export function JwtPage() {
   const [pubKey, setPubKey] = useState('')
   const [output, setOutput] = useState('')
   const [verifyMsg, setVerifyMsg] = useState('')
-  const [wordlistId, setWordlistId] = useState('')
+  const [secrets, setSecrets] = useState<{ name: string; words: string[] } | null>(null)
+  const [progress, setProgress] = useState(0)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const decoded = useMemo(() => (token.trim() ? decodeJwt(token) : null), [token])
   const ok = decoded && !('error' in decoded) ? (decoded as DecodedJwt) : null
@@ -38,10 +37,54 @@ export function JwtPage() {
   // Seed the editable header/payload from a freshly decoded token.
   useEffect(() => { if (ok) { setHeaderText(ok.headerText); setPayloadText(ok.payloadText); if (ok.alg) setAlg(ok.alg) } }, [ok])
 
-  const wordlists = useQuery({ queryKey: ['wordlists'], queryFn: () => api.listWordlists() })
   const copy = (t: string) => { navigator.clipboard?.writeText(t); notify({ text: 'Copied', tone: 'ok' }) }
 
-  const crack = useMutation({ mutationFn: () => api.crackJwt({ token, wordlist_id: wordlistId || undefined }) })
+  // Brute-force the HMAC secret entirely in the browser, intruder-style: for
+  // each candidate — the built-in common secrets first, then any imported
+  // wordlist — sign the token's signing-input and verify it against the
+  // signature. The match is the secret.
+  const candidates = useMemo(() => [...COMMON_SECRETS, ...(secrets?.words ?? [])], [secrets])
+  const crack = useMutation({
+    mutationFn: async () => {
+      setProgress(0)
+      return crackHS(token, candidates, (tried) => setProgress(tried))
+    },
+  })
+
+  const importWordlist = async (file: File) => {
+    try {
+      const words = parseSecretList(await file.text())
+      if (words.length === 0) { notify({ text: 'No usable entries in that file', tone: 'bad' }); return }
+      setSecrets({ name: file.name, words })
+      crack.reset()
+      notify({ text: `Imported ${words.length} secrets from ${file.name}`, tone: 'ok' })
+    } catch (e) { notify({ text: (e as Error).message, tone: 'bad' }) }
+  }
+  const clearFile = () => { setSecrets(null); crack.reset(); if (fileRef.current) fileRef.current.value = '' }
+
+  // Sign/Verify against a wordlist file: on selection, automatically sign the
+  // token with each key in the file and verify it, filling the Secret with the
+  // one that matches.
+  const wlRef = useRef<HTMLInputElement>(null)
+  const [wlProgress, setWlProgress] = useState(0)
+  const wlVerify = useMutation({
+    mutationFn: async (file: File) => {
+      const words = parseSecretList(await file.text())
+      if (words.length === 0) throw new Error('No usable entries in that file')
+      setWlProgress(0)
+      const res = await crackHS(token, words, (tried) => setWlProgress(tried))
+      return { ...res, name: file.name }
+    },
+    onSuccess: (res) => {
+      if (res.cracked) {
+        setSecret(res.secret)
+        setVerifyMsg(`✓ key found in ${res.name}: "${res.secret || '(empty)'}" — signed and verified after ${res.tried.toLocaleString()} keys`)
+      } else {
+        setVerifyMsg(`✗ no key in ${res.name} verified this token (${res.tried.toLocaleString()} tried)`)
+      }
+    },
+    onError: (e) => setVerifyMsg((e as Error).message),
+  })
 
   const sign = async () => {
     try { const t = await signHS(headerText, payloadText, alg, secret); setOutput(t); notify({ text: 'Signed', tone: 'ok' }) }
@@ -57,13 +100,14 @@ export function JwtPage() {
     catch (e) { notify({ text: (e as Error).message, tone: 'bad' }) }
   }
 
-  const isHS = alg.toUpperCase().startsWith('HS')
+  // Gate the cracker on the pasted token's own algorithm, so it is offered for
+  // every HMAC JWT entered — not only when the editable Sign algorithm is HS.
+  const isHS = !!ok && ok.alg.toUpperCase().startsWith('HS')
   const claims = ok ? (['iat', 'nbf', 'exp'] as const).filter((k) => ok.payload[k] !== undefined) : []
 
   return (
     <>
-      <PageHeader title="JWT" subtitle="Decode, edit, re-sign and test JSON Web Tokens for weaknesses"
-        actions={<Button size="sm" variant="ghost" onClick={() => setToken(SAMPLE)}>Load sample</Button>} />
+      <PageHeader title="JWT" subtitle="Decode, edit, re-sign and test JSON Web Tokens for weaknesses" />
       <div className="grid min-h-0 flex-1 gap-3 overflow-auto p-3 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           <Section title="Token">
@@ -111,20 +155,36 @@ export function JwtPage() {
 
           {ok && isHS && (
             <Section title="HMAC secret cracker" icon={<KeyRound className="size-3.5" />}>
+              <p className="mb-2 text-[11.5px] text-muted">
+                Tests the token against a built-in list of {COMMON_SECRETS.length} common/default JWT secrets, intruder-style:
+                each candidate is used to re-sign the token and verified against its signature — the one that matches is the secret.
+                Import a wordlist (e.g. <span className="font-mono">jwt.secrets.list</span>, rockyou) to extend the list. Runs entirely in your browser.
+              </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Select className="h-7 w-48 text-[11.5px]" value={wordlistId} onChange={(e) => setWordlistId(e.target.value)} aria-label="Wordlist">
-                  <option value="">Built-in common secrets</option>
-                  {wordlists.data?.map((w) => <option key={w.id} value={w.id}>+ {w.name} ({w.entry_count})</option>)}
-                </Select>
-                <Button size="sm" loading={crack.isPending} onClick={() => crack.mutate()}>Crack secret</Button>
+                <Button size="sm" disabled={!token} loading={crack.isPending} onClick={() => crack.mutate()}>Crack secret</Button>
+                <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}><FileUp /> Import wordlist</Button>
+                <input ref={fileRef} type="file" accept=".txt,.lst,.list,text/plain" className="hidden" aria-label="Secrets wordlist file"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) importWordlist(f) }} />
+                <span className="text-[11.5px] text-faint">
+                  {candidates.length.toLocaleString()} candidates ({COMMON_SECRETS.length} built-in{secrets ? ` + ${secrets.words.length.toLocaleString()} imported` : ''})
+                </span>
               </div>
-              {crack.data && (
+              {secrets && (
+                <div className="mt-2 flex items-center gap-1.5 text-[11.5px]">
+                  <FileUp className="size-3.5 text-accent" />
+                  <span className="font-mono">{secrets.name}</span>
+                  <span className="text-faint">({secrets.words.length.toLocaleString()} secrets)</span>
+                  <Button size="xs" variant="ghost" className="ml-1" onClick={clearFile} aria-label="Remove imported wordlist"><X /></Button>
+                </div>
+              )}
+              {crack.isPending && <p className="mt-2 text-[12px] text-muted">Trying secrets… {progress.toLocaleString()} / {candidates.length.toLocaleString()}</p>}
+              {crack.data && !crack.isPending && (
                 crack.data.cracked
                   ? <p className="mt-2 rounded border border-bad/30 bg-bad/10 px-2 py-1 text-[12px] text-bad">
-                      Secret found after {crack.data.tried} tries: <span className="font-mono font-semibold">{crack.data.secret || '(empty)'}</span>
+                      Secret found after {crack.data.tried.toLocaleString()} tries: <span className="font-mono font-semibold">{crack.data.secret || '(empty)'}</span>
                       <Button size="xs" variant="ghost" className="ml-2" onClick={() => setSecret(crack.data!.secret)}>Use it</Button>
                     </p>
-                  : <p className="mt-2 text-[12px] text-muted">No match in {crack.data.tried} candidates ({crack.data.builtin_count} built-in{crack.data.wordlist_count ? ` + ${crack.data.wordlist_count} wordlist` : ''}). Try a larger wordlist.</p>
+                  : <p className="mt-2 text-[12px] text-muted">No match in {crack.data.tried.toLocaleString()} candidates. Try a larger wordlist.</p>
               )}
               {crack.error && <p className="mt-2 text-[12px] text-bad">{(crack.error as Error).message}</p>}
             </Section>
@@ -142,8 +202,13 @@ export function JwtPage() {
               </label>
               <Button size="sm" onClick={sign}>Sign</Button>
               <Button size="sm" variant="secondary" disabled={!token} onClick={doVerify}>Verify</Button>
+              <Button size="sm" variant="secondary" disabled={!token} loading={wlVerify.isPending} onClick={() => wlRef.current?.click()}><FileUp /> Verify with wordlist</Button>
+              <input ref={wlRef} type="file" accept=".txt,.lst,.list,text/plain" className="hidden" aria-label="Verify wordlist file"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) wlVerify.mutate(f); e.target.value = '' }} />
             </div>
-            {verifyMsg && <p className="mt-2 text-[12px] text-muted">{verifyMsg}</p>}
+            <p className="mt-1 text-[11px] text-faint">Verify with wordlist signs the token with each key in the file and auto-fills the Secret with the one that validates.</p>
+            {wlVerify.isPending && <p className="mt-2 text-[12px] text-muted">Signing with each key… {wlProgress.toLocaleString()}</p>}
+            {verifyMsg && !wlVerify.isPending && <p className="mt-2 text-[12px] text-muted">{verifyMsg}</p>}
           </Section>
 
           <Section title="Craft attack token">

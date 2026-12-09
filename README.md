@@ -1,6 +1,6 @@
-# Web Security Testing Workbench
+# ToolsX
 
-A modular web security testing workbench (Go + React) focused first on
+ToolsX is a modular web security testing toolkit (Go + React) focused first on
 **scoped website spidering, endpoint discovery and classification**, with a
 real-time dashboard and an endpoint explorer. It also includes an HTTP/HTTPS interception
 proxy whose traffic feeds the same endpoint inventory. A static **APK

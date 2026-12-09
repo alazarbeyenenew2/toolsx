@@ -60,7 +60,7 @@ export function ConnectPage() {
       <Card className="w-full max-w-sm p-5">
         <div className="mb-4 flex items-center gap-2">
           <ShieldCheck className="size-5 text-accent" />
-          <h1 className="text-[15px] font-semibold">Web Security Workbench</h1>
+          <h1 className="text-[15px] font-semibold">ToolsX</h1>
         </div>
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); setToken(draft.trim()) }}>
           <Field label="API token" hint="Enter the WSW_AUTH_TOKEN configured on the server.">

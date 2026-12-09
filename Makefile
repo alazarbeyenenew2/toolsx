@@ -1,4 +1,4 @@
-# Web Security Testing Workbench — developer tasks.
+# ToolsX — developer tasks.
 SHELL := /bin/bash
 include .env
 export
@@ -44,7 +44,7 @@ lint:            ## go vet + eslint + tsc
 	npm --prefix frontend run typecheck
 
 build:           ## Build API binary and frontend bundle
-	go build -o bin/wsw-api ./cmd/api
+	go build -o bin/toolsx-api ./cmd/api
 	npm --prefix frontend run build
 
 docker-up:       ## Build and start the full stack

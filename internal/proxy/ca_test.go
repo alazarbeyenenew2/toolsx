@@ -32,7 +32,7 @@ func TestCALifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !info.Exists || !strings.HasPrefix(info.Subject, "CN=WSW Local Proxy CA") || len(info.SHA256) != 95 {
+	if !info.Exists || !strings.HasPrefix(info.Subject, "CN=ToolsX Local Proxy CA") || len(info.SHA256) != 95 {
 		t.Fatalf("info: %+v", info)
 	}
 

@@ -164,8 +164,8 @@ func TestHTTPSInspection(t *testing.T) {
 		t.Fatalf("body %q", b)
 	}
 	// The browser saw our leaf certificate, not the upstream one.
-	if resp.TLS == nil || !strings.HasPrefix(resp.TLS.PeerCertificates[0].Issuer.CommonName, "WSW Local Proxy CA") {
-		t.Fatal("response not served with a WSW leaf certificate")
+	if resp.TLS == nil || !strings.HasPrefix(resp.TLS.PeerCertificates[0].Issuer.CommonName, "ToolsX Local Proxy CA") {
+		t.Fatal("response not served with a ToolsX leaf certificate")
 	}
 	waitFor(t, func() bool { return len(f.rec.history()) == 1 })
 	h := f.rec.history()[0]
@@ -356,7 +356,7 @@ func TestDestinationPolicy(t *testing.T) {
 	d, _ := http.Get("http://" + lax.addr + "/")
 	b, _ := io.ReadAll(d.Body)
 	d.Body.Close()
-	if d.StatusCode != 400 || !strings.Contains(string(b), "Workbench proxy") {
+	if d.StatusCode != 400 || !strings.Contains(string(b), "ToolsX proxy") {
 		t.Errorf("direct request: %d %s", d.StatusCode, b)
 	}
 }

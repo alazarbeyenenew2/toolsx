@@ -75,7 +75,7 @@ func DefaultConfig() Config {
 		TimeoutSeconds:     15,
 		MaxResponseBytes:   5 << 20,
 		BodyRetentionBytes: 64 << 10,
-		UserAgent:          "WSW-Spider/0.1 (+authorized security testing)",
+		UserAgent:          "ToolsX-Spider/0.1 (+authorized security testing)",
 		FollowRedirects:    true,
 		RespectRobots:      true,
 		FetchSitemap:       true,

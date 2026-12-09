@@ -262,7 +262,7 @@ func (s *Server) caCertificate(c *gin.Context) {
 		s.fail(c, err)
 		return
 	}
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="wsw-proxy-ca.%s"`, ext))
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="toolsx-proxy-ca.%s"`, ext))
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, ct, data)
 }

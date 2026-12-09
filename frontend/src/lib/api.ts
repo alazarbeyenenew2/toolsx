@@ -242,7 +242,7 @@ export const api = {
   caInfo: () => request<CAInfo>('/proxy/ca'),
   generateCA: (regenerate: boolean) =>
     request<CAInfo>('/proxy/ca', { method: 'POST', body: JSON.stringify({ confirm: true, regenerate }) }),
-  downloadCA: (format: 'pem' | 'der') => download(`/proxy/ca/certificate?format=${format}`, `wsw-proxy-ca.${format === 'pem' ? 'crt' : 'cer'}`),
+  downloadCA: (format: 'pem' | 'der') => download(`/proxy/ca/certificate?format=${format}`, `toolsx-proxy-ca.${format === 'pem' ? 'crt' : 'cer'}`),
 
   listWordlists: () => request<{ items: Wordlist[] }>('/wordlists').then((r) => r.items),
   getWordlist: (id: string) => request<Wordlist>(`/wordlists/${id}`),

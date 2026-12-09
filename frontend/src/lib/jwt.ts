@@ -1,6 +1,8 @@
 // Client-side JWT decode, (re-)signing, attack-token crafting and static
 // weakness analysis. HMAC signing/verification uses Web Crypto.
 
+import commonSecretsRaw from './jwt-common-secrets.txt?raw'
+
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
@@ -81,6 +83,75 @@ export async function verifyHS(token: string, secret: string): Promise<boolean> 
   let diff = 0
   for (let i = 0; i < expect.length; i++) diff |= expect[i] ^ got[i]
   return diff === 0
+}
+
+/** Splits raw wordlist text into candidate secrets: one per line, blank lines
+ *  and #-comments skipped, trailing CR trimmed, duplicates dropped. Secrets are
+ *  taken verbatim (no normalisation) so any byte sequence can be a candidate. */
+export function parseSecretList(raw: string): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (let line of raw.split('\n')) {
+    if (line.endsWith('\r')) line = line.slice(0, -1)
+    if (line === '' || line.startsWith('#') || seen.has(line)) continue
+    seen.add(line)
+    out.push(line)
+  }
+  return out
+}
+
+/** Built-in list of common/default JWT HMAC secrets, tried before any imported
+ *  wordlist so a weak key is caught without the tester supplying their own. */
+export const COMMON_SECRETS = parseSecretList(commonSecretsRaw)
+
+export interface CrackResult {
+  cracked: boolean
+  secret: string
+  tried: number
+}
+
+/** Brute-forces an HMAC token's secret by signing its signing-input with each
+ *  candidate and comparing to the token's signature — the standard JWT secret
+ *  attack. onProgress is called periodically (yielding to the event loop) so the
+ *  UI stays responsive, and an AbortSignal can stop a long run. Candidates Web
+ *  Crypto cannot use as a key (e.g. the empty string) are skipped. Throws if the
+ *  token isn't an HS* JWS. */
+export async function crackHS(
+  token: string,
+  candidates: string[],
+  onProgress?: (tried: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<CrackResult> {
+  const parts = token.trim().replace(/^Bearer\s+/i, '').split('.')
+  if (parts.length !== 3) throw new Error('not a well-formed JWT (expected header.payload.signature)')
+  const alg = String(JSON.parse(b64urlDecodeStr(parts[0])).alg ?? '')
+  const hash = HASH[alg.toUpperCase()]
+  if (!hash) throw new Error(`only HS256/HS384/HS512 secrets can be cracked (token alg = ${alg || 'none'})`)
+  const signingInput = enc.encode(`${parts[0]}.${parts[1]}`)
+  const expected = b64urlToBytes(parts[2])
+
+  const seen = new Set<string>()
+  let tried = 0
+  for (const secret of candidates) {
+    if (seen.has(secret)) continue
+    seen.add(secret)
+    if (signal?.aborted) break
+    let sig: Uint8Array
+    try {
+      const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash }, false, ['sign'])
+      sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, signingInput))
+    } catch {
+      continue // Web Crypto rejects this candidate as a key (e.g. empty) — skip it.
+    }
+    tried++
+    if (sig.length === expected.length) {
+      let diff = 0
+      for (let i = 0; i < sig.length; i++) diff |= sig[i] ^ expected[i]
+      if (diff === 0) return { cracked: true, secret, tried }
+    }
+    if (onProgress && tried % 500 === 0) { onProgress(tried, candidates.length); await new Promise((r) => setTimeout(r)) }
+  }
+  return { cracked: false, secret: '', tried }
 }
 
 /** alg=none attack token: header alg set to "none", empty signature. */

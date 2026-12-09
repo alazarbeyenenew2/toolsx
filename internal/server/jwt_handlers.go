@@ -1,26 +1,68 @@
 package server
 
 import (
+	"io"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"wsw/internal/jwt"
+	"wsw/internal/wordlist"
 )
 
-// crackJWT brute-forces a JWT's HMAC secret using the built-in common-secret
-// list plus, optionally, a saved wordlist.
+// crackJWT brute-forces a JWT's HMAC secret against the built-in common-secret
+// list plus, optionally, extra candidates. Extra candidates come from either a
+// directly uploaded wordlist (multipart/form-data, parsed verbatim) or a saved
+// wordlist referenced by id (JSON body). The empty secret is always tried.
 func (s *Server) crackJWT(c *gin.Context) {
-	var in struct {
-		Token      string `json:"token"`
-		WordlistID string `json:"wordlist_id"`
+	var token, wordlistID string
+	var uploaded []string
+
+	if strings.HasPrefix(c.ContentType(), "multipart/") {
+		// Directly uploaded secrets list: taken verbatim, not path-normalised.
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, wordlist.MaxUploadBytes+64*1024)
+		token = c.PostForm("token")
+		fh, err := c.FormFile("wordlist")
+		if err != nil {
+			badRequest(c, "multipart field 'wordlist' is required (max 10 MB)")
+			return
+		}
+		f, err := fh.Open()
+		if err != nil {
+			badRequest(c, "cannot read upload")
+			return
+		}
+		defer f.Close()
+		b, err := io.ReadAll(io.LimitReader(f, wordlist.MaxUploadBytes+1))
+		if err != nil {
+			badRequest(c, "cannot read upload")
+			return
+		}
+		if len(b) > wordlist.MaxUploadBytes {
+			badRequest(c, "wordlist exceeds 10 MB")
+			return
+		}
+		if !utf8.Valid(b) {
+			badRequest(c, "wordlist must be UTF-8 text")
+			return
+		}
+		uploaded = jwt.ParseSecrets(string(b))
+	} else {
+		var in struct {
+			Token      string `json:"token"`
+			WordlistID string `json:"wordlist_id"`
+		}
+		if err := c.ShouldBindJSON(&in); err != nil {
+			badRequest(c, "invalid JSON body")
+			return
+		}
+		token, wordlistID = in.Token, in.WordlistID
 	}
-	if err := c.ShouldBindJSON(&in); err != nil {
-		badRequest(c, "invalid JSON body")
-		return
-	}
-	tok, err := jwt.Parse(in.Token)
+
+	tok, err := jwt.Parse(token)
 	if err != nil {
 		badRequest(c, err.Error())
 		return
@@ -28,8 +70,12 @@ func (s *Server) crackJWT(c *gin.Context) {
 
 	candidates := jwt.BuiltinSecrets
 	wordlistCount := 0
-	if in.WordlistID != "" {
-		id, e := uuid.Parse(in.WordlistID)
+	switch {
+	case len(uploaded) > 0:
+		wordlistCount = len(uploaded)
+		candidates = append(append([]string{}, candidates...), uploaded...)
+	case wordlistID != "":
+		id, e := uuid.Parse(wordlistID)
 		if e != nil {
 			badRequest(c, "invalid wordlist_id")
 			return

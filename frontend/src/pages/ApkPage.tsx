@@ -409,7 +409,7 @@ function rawForUrl(url: string): string {
   try {
     const u = new URL(url)
     const pathq = (u.pathname || '/') + u.search
-    return `GET ${pathq} HTTP/1.1\r\nHost: ${u.host}\r\nUser-Agent: wsw-apk\r\nAccept: */*\r\n\r\n`
+    return `GET ${pathq} HTTP/1.1\r\nHost: ${u.host}\r\nUser-Agent: toolsx-apk\r\nAccept: */*\r\n\r\n`
   } catch {
     return `GET / HTTP/1.1\r\nHost: ${url}\r\n\r\n`
   }

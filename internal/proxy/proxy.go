@@ -428,7 +428,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !r.URL.IsAbs() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprintln(w, "This is the Web Security Workbench proxy. Configure your browser to use it as an HTTP/HTTPS proxy.")
+		fmt.Fprintln(w, "This is the ToolsX proxy. Configure your browser to use it as an HTTP/HTTPS proxy.")
 		return
 	}
 	p.handleHTTP(w, r, false, "")

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { md5, opById } from '@/lib/decoder'
-import { decodeJwt, signHS, verifyHS, craftNone, analyzeJwt, type DecodedJwt } from '@/lib/jwt'
+import { decodeJwt, signHS, verifyHS, craftNone, analyzeJwt, crackHS, parseSecretList, COMMON_SECRETS, type DecodedJwt } from '@/lib/jwt'
 
 describe('decoder transforms', () => {
   it('md5 matches known vectors', () => {
@@ -42,6 +42,35 @@ describe('jwt', () => {
     const d = decodeJwt(t) as DecodedJwt
     expect(d.alg).toBe('none')
     expect(d.payload.admin).toBe(true)
+  })
+  it('parses a secret list verbatim, dropping blanks, comments and dupes', () => {
+    expect(parseSecretList('# header\n/leading-slash\r\nhas//double\n\nfoo bar\ndup\ndup\n'))
+      .toEqual(['/leading-slash', 'has//double', 'foo bar', 'dup'])
+  })
+  it('cracks the HMAC secret by signing and verifying each word', async () => {
+    const token = await signHS('{"alg":"HS256","typ":"JWT"}', '{"sub":"1"}', 'HS256', 'has//double')
+    const hit = await crackHS(token, ['nope', 'also-nope', 'has//double', 'extra'])
+    expect(hit.cracked).toBe(true)
+    expect(hit.secret).toBe('has//double')
+    const miss = await crackHS(token, ['nope', 'also-nope'])
+    expect(miss.cracked).toBe(false)
+  })
+  it('ships a built-in common-secret list that cracks a weak token with no import', async () => {
+    expect(COMMON_SECRETS.length).toBeGreaterThan(50)
+    expect(COMMON_SECRETS).toContain('secret')
+    const token = await signHS('{"alg":"HS256","typ":"JWT"}', '{"sub":"1"}', 'HS256', 'changeme')
+    const res = await crackHS(token, COMMON_SECRETS)
+    expect(res.cracked).toBe(true)
+    expect(res.secret).toBe('changeme')
+  })
+  it('skips unusable candidates and rejects non-HMAC tokens', async () => {
+    // The empty string is not a valid Web Crypto HMAC key: it must be skipped,
+    // not abort the run, and the real secret later in the list still matches.
+    const token = await signHS('{"alg":"HS256","typ":"JWT"}', '{"sub":"1"}', 'HS256', 'real')
+    const hit = await crackHS(token, ['', 'real'])
+    expect(hit.cracked).toBe(true)
+    expect(hit.secret).toBe('real')
+    await expect(crackHS(craftNone('{"alg":"HS256"}', '{"sub":"1"}'), ['x'])).rejects.toThrow()
   })
   it('flags alg=none and missing exp', () => {
     const d = decodeJwt(craftNone('{"alg":"HS256"}', '{"sub":"1"}')) as DecodedJwt

@@ -71,7 +71,7 @@ export function AppShell() {
       <aside className="flex shrink-0 flex-col bg-panel" style={{ width: leftW }}>
         <div className="flex h-11 items-center gap-2 border-b border-line px-3">
           <ShieldCheck className="size-4 text-accent" />
-          <span className="text-[13px] font-semibold tracking-tight">Security Workbench</span>
+          <span className="text-[13px] font-semibold tracking-tight">ToolsX</span>
           <span className="ml-auto" title={`Live updates: ${wsState}`}>
             {wsState === 'open' ? <Wifi className="size-3.5 text-ok" /> : <WifiOff className="size-3.5 text-faint" />}
           </span>

@@ -71,7 +71,7 @@ func (e *Service) RecoverInterrupted(ctx context.Context) error {
 
 // --- CRUD passthrough (with origin resolution) ---
 
-const blankRequest = "GET https://example.com/?q=§test§ HTTP/1.1\nUser-Agent: WSW-Intruder\nAccept: */*\n\n"
+const blankRequest = "GET https://example.com/?q=§test§ HTTP/1.1\nUser-Agent: ToolsX-Intruder\nAccept: */*\n\n"
 
 // CreateInput mirrors Repeater's create origins plus a raw template.
 type CreateInput struct {

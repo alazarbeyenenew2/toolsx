@@ -67,7 +67,7 @@ export function ProxyControls() {
 
         <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
           <Switch checked={s.inspect_https && caReady} disabled={!caReady} onChange={(v) => set({ inspect_https: v })}
-            label="Inspect HTTPS" hint={caReady ? 'Decrypts HTTPS with the WSW CA (install it in the browser first)' : 'Generate the CA below to enable; HTTPS is tunnelled blindly until then'} />
+            label="Inspect HTTPS" hint={caReady ? 'Decrypts HTTPS with the ToolsX CA (install it in the browser first)' : 'Generate the CA below to enable; HTTPS is tunnelled blindly until then'} />
           <Switch checked={s.verify_upstream_tls} onChange={(v) => set({ verify_upstream_tls: v })}
             label="Verify upstream TLS" hint="Off by default so self-signed lab targets work" />
         </div>
@@ -98,7 +98,7 @@ export function ProxyControls() {
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Use a dedicated browser profile for testing.</li>
             <li>Firefox: Settings → Network Settings → Manual proxy: HTTP proxy <code className="font-mono">{status.data.browser_proxy.split(':')[0]}</code>, port <code className="font-mono">{status.data.browser_proxy.split(':')[1]}</code>, tick "Also use this proxy for HTTPS".</li>
-            <li>Chrome: start a separate profile with <code className="font-mono">--proxy-server=http://{status.data.browser_proxy} --user-data-dir=/tmp/wsw-chrome</code>.</li>
+            <li>Chrome: start a separate profile with <code className="font-mono">--proxy-server=http://{status.data.browser_proxy} --user-data-dir=/tmp/toolsx-chrome</code>.</li>
             <li>For HTTPS inspection, install the CA certificate below and trust it for websites.</li>
           </ol>
         </details>

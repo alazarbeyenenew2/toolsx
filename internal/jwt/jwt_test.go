@@ -64,3 +64,28 @@ func TestBuiltinSecretsLoaded(t *testing.T) {
 		t.Fatalf("only %d builtin secrets loaded", len(BuiltinSecrets))
 	}
 }
+
+func TestParseSecretsVerbatim(t *testing.T) {
+	// Secrets that the content-discovery wordlist parser would mangle or drop
+	// (leading slash, "//", path traversal, trailing CR) must survive intact so
+	// an uploaded JWT-secret wordlist matches the key byte-for-byte.
+	raw := "# common jwt secrets\n/leading-slash\r\nhas//double\n../traversal\n\nsecret with space\ndup\ndup\n"
+	got := ParseSecrets(raw)
+	want := []string{"/leading-slash", "has//double", "../traversal", "secret with space", "dup"}
+	if len(got) != len(want) {
+		t.Fatalf("ParseSecrets = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("entry %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+
+	// A JWT signed with a slash-leading secret is cracked from such a list.
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	pl := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"1"}`))
+	tok, _ := Parse(makeHS256(hdr+"."+pl, "/leading-slash"))
+	if res, _ := Crack(tok, ParseSecrets(raw)); !res.Cracked || res.Secret != "/leading-slash" {
+		t.Fatalf("crack = %+v, want cracked /leading-slash", res)
+	}
+}

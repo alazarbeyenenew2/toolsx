@@ -74,7 +74,7 @@ func (p *Proxy) mitm(conn net.Conn, connectHost string, scope *HostMatcher, s Se
 		// Most often the browser does not trust the CA yet.
 		ex := &Exchange{ID: uuid.New(), ProjectID: s.ProjectID, Source: "proxy", Method: http.MethodConnect,
 			URL: "https://" + connectHost, Host: connectHost, TLS: true, CreatedAt: time.Now().UTC(),
-			Error: "TLS handshake with client failed (is the WSW CA trusted in this browser?): " + err.Error()}
+			Error: "TLS handshake with client failed (is the ToolsX CA trusted in this browser?): " + err.Error()}
 		p.errors.Add(1)
 		p.record(ex, s)
 		return

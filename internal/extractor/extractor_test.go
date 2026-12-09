@@ -169,7 +169,7 @@ Disallow: /admin
 Disallow: /*.bak$
 Allow: /admin/public
 Sitemap: https://example.com/sitemap.xml`
-	r, links, maps := ParseRobots([]byte(body), "WSW-Spider/1.0")
+	r, links, maps := ParseRobots([]byte(body), "ToolsX-Spider/1.0")
 	if len(maps) != 1 || maps[0] != "https://example.com/sitemap.xml" {
 		t.Fatalf("sitemaps: %v", maps)
 	}

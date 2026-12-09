@@ -22,6 +22,22 @@ var builtinSecretsRaw string
 // BuiltinSecrets is the embedded list of common/default JWT HMAC secrets.
 var BuiltinSecrets = parseList(builtinSecretsRaw)
 
+// MaxSecretCandidates caps how many secrets are read from an uploaded list.
+const MaxSecretCandidates = 2_000_000
+
+// ParseSecrets reads candidate HMAC secrets from raw wordlist text: one entry
+// per line, blank lines and #-comments skipped, trailing CR trimmed, duplicates
+// dropped. Unlike content-discovery wordlists, secrets are taken verbatim (no
+// path normalisation, no character filtering), so a secret may contain slashes,
+// dots, spaces or any other bytes and still be matched exactly.
+func ParseSecrets(raw string) []string {
+	out := parseList(raw)
+	if len(out) > MaxSecretCandidates {
+		out = out[:MaxSecretCandidates]
+	}
+	return out
+}
+
 func parseList(s string) []string {
 	var out []string
 	seen := map[string]bool{}

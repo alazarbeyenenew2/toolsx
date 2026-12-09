@@ -25,7 +25,7 @@ const blank = (): MatchRule => ({
 
 /** Ready-made rules for common testing tasks. */
 const PRESETS: { label: string; rule: Partial<MatchRule> }[] = [
-  { label: 'Replace User-Agent', rule: { target: 'request_header', match: '^User-Agent: .*$', replace: 'User-Agent: WSW', regex: true, comment: 'Replace User-Agent' } },
+  { label: 'Replace User-Agent', rule: { target: 'request_header', match: '^User-Agent: .*$', replace: 'User-Agent: ToolsX', regex: true, comment: 'Replace User-Agent' } },
   { label: 'Add X-Forwarded-For: 127.0.0.1', rule: { target: 'request_header', match: '', replace: 'X-Forwarded-For: 127.0.0.1', comment: 'Spoof client IP' } },
   { label: 'Remove If-None-Match / If-Modified-Since', rule: { target: 'request_header', match: '^If-(None-Match|Modified-Since): .*$', replace: '', regex: true, comment: 'Disable caching' } },
   { label: 'Replace Authorization bearer', rule: { target: 'request_header', match: '^Authorization: Bearer .*$', replace: 'Authorization: Bearer <token>', regex: true, comment: 'Swap session token' } },

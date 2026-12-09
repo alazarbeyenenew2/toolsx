@@ -130,7 +130,7 @@ type CreateInput struct {
 	FollowRedirects bool       `json:"follow_redirects"`
 }
 
-const blank = "GET https://example.com/ HTTP/1.1\r\nUser-Agent: WSW-Repeater\r\nAccept: */*\r\n\r\n"
+const blank = "GET https://example.com/ HTTP/1.1\r\nUser-Agent: ToolsX-Repeater\r\nAccept: */*\r\n\r\n"
 
 func (s *Service) Create(ctx context.Context, projectID uuid.UUID, in CreateInput) (Tab, error) {
 	raw, origin := in.Raw, "manual"
