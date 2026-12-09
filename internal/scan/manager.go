@@ -36,8 +36,9 @@ const (
 	StatusInterrupted = "interrupted"
 )
 
-// MaxBatchTargets bounds how many targets one request may queue.
-const MaxBatchTargets = 50
+// MaxBatchTargets bounds how many targets one request may queue (scans
+// beyond the concurrency limit wait as "queued").
+const MaxBatchTargets = 500
 
 var (
 	ErrNotFound       = errors.New("scan not found")

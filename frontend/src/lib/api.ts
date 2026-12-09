@@ -13,7 +13,7 @@ import type {
   IntruderAttack, IntruderCreate, IntruderConfig, IntruderPreview, IntruderResult, IntruderResultFilter, IntruderResultRow,
 } from './intruderTypes'
 import type { LiveEnv, LiveInfo, LiveOptions, LiveView, PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
-import type { NetDefaults, NetScan, NetScanCreate } from './netmapTypes'
+import type { NetDefaults, NetScan, NetScanCreate, SubScan, SubScanCreate } from './netmapTypes'
 import { useAppStore } from '@/store/app'
 
 export class ApiError extends Error {
@@ -100,6 +100,11 @@ export const api = {
   getNetmap: (id: string) => request<NetScan>(`/netmap/${id}`),
   stopNetmap: (id: string) => request<void>(`/netmap/${id}/stop`, { method: 'POST' }),
   deleteNetmap: (id: string) => request<void>(`/netmap/${id}`, { method: 'DELETE' }),
+  listSubdomains: (projectId: string) => request<{ items: SubScan[]; builtin_size: number }>(`/projects/${projectId}/subdomains`),
+  startSubdomains: (projectId: string, body: SubScanCreate) => request<SubScan>(`/projects/${projectId}/subdomains`, { method: 'POST', body: JSON.stringify(body) }),
+  getSubdomains: (id: string) => request<SubScan>(`/subdomains/${id}`),
+  stopSubdomains: (id: string) => request<void>(`/subdomains/${id}/stop`, { method: 'POST' }),
+  deleteSubdomains: (id: string) => request<void>(`/subdomains/${id}`, { method: 'DELETE' }),
   listPcap: (projectId: string) => request<{ items: PcapCapture[] }>(`/projects/${projectId}/pcap`).then((r) => r.items),
   getPcap: (id: string) => request<PcapCapture>(`/pcap/${id}`),
   deletePcap: (id: string) => request<void>(`/pcap/${id}`, { method: 'DELETE' }),

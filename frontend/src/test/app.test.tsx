@@ -50,7 +50,7 @@ describe('scan configuration', () => {
   it('rejects invalid targets, headers and patterns', () => {
     const f = fromDefaults(defaults, 'ftp://x')
     expect(buildConfig(f)).toMatch(/http/)
-    expect(buildConfig({ ...f, targets: ['not a url'] })).toMatch(/absolute/)
+    expect(buildConfig({ ...f, targets: ['not a url'] })).toMatch(/not a valid URL or domain/)
     expect(buildConfig({ ...f, targets: ['https://x.test/'], headers: 'no-colon' })).toMatch(/header/)
     expect(buildConfig({ ...f, targets: ['https://x.test/'], include: '([' })).toMatch(/pattern/)
   })
@@ -167,11 +167,13 @@ describe('wordlist scan options', () => {
 })
 
 describe('multiple targets', () => {
-  it('validates, trims, ignores blanks and rejects duplicates', async () => {
+  it('validates, trims, ignores blanks, drops duplicates and accepts bare domains', async () => {
     const { validateTargets, persistableDraft } = await import('@/lib/scanConfig')
     expect(validateTargets(['https://a.test', ' ', 'http://192.168.1.7:8080/app'])).toEqual(['https://a.test/', 'http://192.168.1.7:8080/app'])
     expect(validateTargets(['', ''])).toMatch(/at least one/)
-    expect(validateTargets(['https://a.test/', 'https://a.test'])).toMatch(/Duplicate/)
+    expect(validateTargets(['https://a.test/', 'https://a.test'])).toEqual(['https://a.test/'])
+    expect(validateTargets(['api.a.test', 'shop.a.test:8443', 'b.test/app'])).toEqual(['https://api.a.test/', 'https://shop.a.test:8443/', 'https://b.test/app'])
+    expect(validateTargets(Array.from({ length: 501 }, (_, i) => `h${i}.a.test`))).toMatch(/At most 500/)
     expect(validateTargets(['https://a.test/', 'mailto:x@y'])).toMatch(/Target 2/)
     const f = { ...fromDefaults(defaults, 'https://a.test/'), cookies: 'sid=1', headers: 'X-Token: s', auth: { type: 'bearer' as const, token: 't' } }
     const safe = persistableDraft(f)

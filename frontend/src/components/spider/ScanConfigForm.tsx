@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/app'
-import { FileUp, Plus, Rocket, ShieldAlert, Trash2 } from 'lucide-react'
+import { Eraser, FileUp, List, Plus, Rocket, Rows3, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button, Field, Input, Select, Switch, Textarea } from '@/components/ui'
 import { useProject, useScanActions, useSpiderDefaults, useWordlists } from '@/lib/queries'
 import { WordlistDialog } from './WordlistManager'
 import { formatNumber } from '@/lib/utils'
-import { buildConfig, fromDefaults, isPrivateHost, targetHost, type FormState } from '@/lib/scanConfig'
+import { MAX_TARGETS, buildConfig, validateTargets, fromDefaults, isPrivateHost, targetHost, type FormState } from '@/lib/scanConfig'
 import type { AuthConfig } from '@/lib/types'
 
 export function ScanConfigForm({ projectId }: { projectId: string }) {
@@ -18,6 +18,8 @@ export function ScanConfigForm({ projectId }: { projectId: string }) {
   const setForm = (f: FormState) => saveDraft(projectId, f)
   const [error, setError] = useState('')
   const [started, setStarted] = useState('')
+  // Long target lists (e.g. from subdomain discovery) are easier to edit as text.
+  const [listMode, setListMode] = useState(false)
   const [wlOpen, setWlOpen] = useState(false)
   const wordlists = useWordlists()
 
@@ -66,39 +68,66 @@ export function ScanConfigForm({ projectId }: { projectId: string }) {
   }
 
   const scopes = project.data?.scopes ?? []
+  // Count what will actually be scanned: bare domains normalised, duplicates dropped.
+  const checked = validateTargets(form.targets)
+  const uniqueCount = Array.isArray(checked) ? checked.length : form.targets.filter((t) => t.trim()).length
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4 p-3">
       <section className="flex flex-col gap-3">
         <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Target</h4>
-        <Field label={`Target URLs (${form.targets.filter((t) => t.trim()).length})`}
-          hint={(scopes.length ? `Must be within project scope: ${scopes.map((s) => (s.scope_type === 'subdomains' ? '*.' : '') + s.allowed_host).join(', ')}. ` : '')
-            + 'Each target becomes its own scan with the settings below; extra scans wait in a queue.'}>
-          <div className="flex flex-col gap-1.5">
-            {form.targets.map((t, i) => (
-              <div key={i} className="flex gap-1.5">
-                <Input value={t} placeholder="https://app.example.com/" aria-label={`Target URL ${i + 1}`} className="font-mono"
-                  autoFocus={i === 0 && !t}
-                  onChange={(e) => setTargets(form.targets.map((x, j) => (j === i ? e.target.value : x)))}
-                  onPaste={(e) => {
-                    // Pasting several lines adds one target per line.
-                    const lines = e.clipboardData.getData('text').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-                    if (lines.length > 1) {
-                      e.preventDefault()
-                      setTargets([...form.targets.slice(0, i), ...lines, ...form.targets.slice(i + 1)].filter((x, _j, arr) => x || arr.length === 1))
-                    }
-                  }} />
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove target ${i + 1}`} disabled={form.targets.length === 1}
-                  onClick={() => setTargets(form.targets.filter((_, j) => j !== i))}>
-                  <Trash2 />
-                </Button>
+        {(() => {
+          const count = uniqueCount
+          const asList = listMode || form.targets.length > 12
+          return (
+            <Field label={`Targets (${count}${count > MAX_TARGETS ? ` — max ${MAX_TARGETS}` : ''})`}
+              hint={(scopes.length ? `Must be within project scope: ${scopes.map((s) => (s.scope_type === 'subdomains' ? '*.' : '') + s.allowed_host).join(', ')}. ` : '')
+                + 'URLs or bare domains (https:// is assumed), one per line. Each target becomes its own scan with the settings below; extra scans wait in a queue.'}>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex gap-1">
+                  <Button type="button" size="xs" variant="ghost" onClick={() => setListMode(!asList)} disabled={!listMode && form.targets.length > 12}
+                    title={asList ? 'Edit targets one per row' : 'Edit targets as a text list'}>
+                    {asList ? <><Rows3 />One per row</> : <><List />Edit as list</>}
+                  </Button>
+                  <Button type="button" size="xs" variant="ghost" disabled={count === 0} onClick={() => { setTargets(['']); setListMode(false) }}>
+                    <Eraser />Clear
+                  </Button>
+                </div>
+                {asList ? (
+                  <Textarea rows={Math.min(14, Math.max(4, form.targets.length + 1))} className="font-mono text-[11.5px]" aria-label="Target list"
+                    placeholder={'https://app.example.com/\napi.example.com\nshop.example.com:8443'}
+                    value={form.targets.join('\n')}
+                    onChange={(e) => setTargets(e.target.value.split(/\r?\n/))} />
+                ) : (
+                  <>
+                    {form.targets.map((t, i) => (
+                      <div key={i} className="flex gap-1.5">
+                        <Input value={t} placeholder="https://app.example.com/ or app.example.com" aria-label={`Target URL ${i + 1}`} className="font-mono"
+                          autoFocus={i === 0 && !t}
+                          onChange={(e) => setTargets(form.targets.map((x, j) => (j === i ? e.target.value : x)))}
+                          onPaste={(e) => {
+                            // Pasting several lines adds one target per line.
+                            const lines = e.clipboardData.getData('text').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+                            if (lines.length > 1) {
+                              e.preventDefault()
+                              setTargets([...form.targets.slice(0, i), ...lines, ...form.targets.slice(i + 1)].filter((x, _j, arr) => x || arr.length === 1))
+                            }
+                          }} />
+                        <Button type="button" variant="ghost" size="icon" aria-label={`Remove target ${i + 1}`} disabled={form.targets.length === 1}
+                          onClick={() => setTargets(form.targets.filter((_, j) => j !== i))}>
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    ))}
+                    <Button type="button" size="xs" variant="ghost" className="self-start" onClick={() => setTargets([...form.targets, ''])}>
+                      <Plus /> Add target
+                    </Button>
+                  </>
+                )}
               </div>
-            ))}
-            <Button type="button" size="xs" variant="ghost" className="self-start" onClick={() => setTargets([...form.targets, ''])}>
-              <Plus /> Add target URL
-            </Button>
-          </div>
-        </Field>
+            </Field>
+          )
+        })()}
         <Field label="Additional allowed hosts" hint="Comma-separated. host, host:port or *.domain for subdomains. Project scope entries are added automatically.">
           <Input value={form.allowed_hosts} onChange={(e) => set('allowed_hosts', e.target.value)} placeholder="api.example.com, *.cdn.example.com" className="font-mono" />
         </Field>
@@ -203,7 +232,7 @@ export function ScanConfigForm({ projectId }: { projectId: string }) {
         {error && <p className="text-[12px] text-bad" role="alert">{error}</p>}
         {started && !error && <p className="text-[12px] text-ok" role="status">{started}</p>}
         <Button type="submit" className="ml-auto" loading={start.isPending}>
-          <Rocket /> {form.targets.filter((t) => t.trim()).length > 1 ? `Start ${form.targets.filter((t) => t.trim()).length} scans` : 'Start scan'}
+          <Rocket /> {uniqueCount > 1 ? `Start ${uniqueCount} scans` : 'Start scan'}
         </Button>
       </div>
       <WordlistDialog open={wlOpen} onOpenChange={setWlOpen} wordlists={wordlists.data ?? []}

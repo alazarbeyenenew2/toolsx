@@ -284,3 +284,16 @@ export function useNetmapScan(id: string) {
     refetchInterval: (q) => (q.state.data?.status === 'running' ? 4000 : false),
   })
 }
+
+// --- Subdomain discovery --------------------------------------------------
+
+export function useSubdomainList(projectId: string) {
+  return useQuery({ queryKey: ['subdomains', projectId], queryFn: () => api.listSubdomains(projectId), enabled: !!projectId })
+}
+
+export function useSubdomainScan(id: string) {
+  return useQuery({
+    queryKey: ['subdomain-scan', id], queryFn: () => api.getSubdomains(id), enabled: !!id,
+    refetchInterval: (q) => (q.state.data?.status === 'running' ? 4000 : false),
+  })
+}

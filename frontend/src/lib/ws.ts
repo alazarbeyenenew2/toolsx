@@ -13,7 +13,7 @@ export function useProjectEvents(projectId: string) {
   const ingest = useAppStore((s) => s.ingest)
   const setWsState = useAppStore((s) => s.setWsState)
   const qc = useQueryClient()
-  const dirty = useRef({ endpoints: false, scans: false, history: false, intruder: '' as string, netmap: new Set<string>() })
+  const dirty = useRef({ endpoints: false, scans: false, history: false, intruder: '' as string, netmap: new Set<string>(), subdomain: new Set<string>() })
 
   useEffect(() => {
     if (!projectId || !token) return
@@ -49,6 +49,10 @@ export function useProjectEvents(projectId: string) {
         if (e.event.startsWith('netmap.')) {
           dirty.current.netmap.add(e.scan_id ?? '')
           if (e.event === 'netmap.status') qc.invalidateQueries({ queryKey: ['netmap', projectId] })
+        }
+        if (e.event.startsWith('subdomain.')) {
+          dirty.current.subdomain.add(e.scan_id ?? '')
+          if (e.event === 'subdomain.status') qc.invalidateQueries({ queryKey: ['subdomains', projectId] })
         }
         if (e.event === 'proxy.status') qc.invalidateQueries({ queryKey: ['proxy-status'] })
         if (e.event.startsWith('intruder.')) {
@@ -98,6 +102,11 @@ export function useProjectEvents(projectId: string) {
         for (const id of dirty.current.netmap) if (id) qc.invalidateQueries({ queryKey: ['netmap-scan', id] })
         dirty.current.netmap.clear()
         qc.invalidateQueries({ queryKey: ['netmap', projectId] })
+      }
+      if (dirty.current.subdomain.size) {
+        for (const id of dirty.current.subdomain) if (id) qc.invalidateQueries({ queryKey: ['subdomain-scan', id] })
+        dirty.current.subdomain.clear()
+        qc.invalidateQueries({ queryKey: ['subdomains', projectId] })
       }
       if (dirty.current.intruder) {
         const attackId = dirty.current.intruder

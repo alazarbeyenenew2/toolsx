@@ -18,6 +18,7 @@ import { ReportPage } from '@/pages/ReportPage'
 import { ApkPage } from '@/pages/ApkPage'
 import { PcapPage } from '@/pages/PcapPage'
 import { NetMapPage } from '@/pages/NetMapPage'
+import { SubdomainsPage } from '@/pages/SubdomainsPage'
 
 export default function App() {
   const token = useAppStore((s) => s.token)
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/apk" element={<ApkPage />} />
         <Route path="/packets" element={<PcapPage />} />
         <Route path="/netmap" element={<NetMapPage />} />
+        <Route path="/subdomains" element={<SubdomainsPage />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

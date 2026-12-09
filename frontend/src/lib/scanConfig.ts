@@ -62,23 +62,39 @@ export interface ScanRequest {
   config: Partial<SpiderConfig>
 }
 
-/** Validates the target list: absolute http(s) URLs, no duplicates. */
+/** Most targets one batch may contain (matches the API's MaxBatchTargets). */
+export const MAX_TARGETS = 500
+
+/**
+ * Turns a target as typed into a URL: bare domains and host:port become
+ * https:// URLs, so a pasted list of subdomains works as is.
+ */
+export function targetToURL(t: string): string {
+  const s = t.trim()
+  // Only plain host[:port][/path] gets a scheme; anything else (other
+  // schemes, junk) is left alone so validation reports it.
+  if (!/^[a-z0-9_-]+(\.[a-z0-9_-]+)*(:\d{1,5})?(\/\S*)?$/i.test(s)) return s
+  return `https://${s}${s.includes('/') ? '' : '/'}`
+}
+
+/** Validates the target list: http(s) URLs or bare domains, no duplicates. */
 export function validateTargets(raw: string[]): string[] | string {
   const out: string[] = []
-  for (const [i, t] of raw.map((x) => x.trim()).entries()) {
+  for (const [i, t] of raw.map(targetToURL).entries()) {
     if (!t) continue
     let u: URL
     try {
       u = new URL(t)
     } catch {
-      return `Target ${i + 1} must be an absolute http(s) URL`
+      return `Target ${i + 1} is not a valid URL or domain`
     }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return `Target ${i + 1} must use http or https`
     const norm = u.toString()
-    if (out.includes(norm)) return `Duplicate target: ${norm}`
+    if (out.includes(norm)) continue // duplicates are dropped silently
     out.push(norm)
   }
-  if (!out.length) return 'Add at least one target URL'
+  if (!out.length) return 'Add at least one target URL or domain'
+  if (out.length > MAX_TARGETS) return `At most ${MAX_TARGETS} targets per batch (you have ${out.length})`
   return out
 }
 
@@ -146,7 +162,7 @@ export function isPrivateHost(host: string): boolean {
 /** Hostname of a target URL, or '' if it does not parse. */
 export function targetHost(target: string): string {
   try {
-    return new URL(target.trim()).hostname
+    return new URL(targetToURL(target)).hostname
   } catch {
     return ''
   }

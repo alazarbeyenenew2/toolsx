@@ -35,6 +35,7 @@ import (
 	"wsw/internal/scan"
 	"wsw/internal/server"
 	"wsw/internal/storage"
+	"wsw/internal/subdomain"
 	"wsw/internal/testbench"
 	"wsw/internal/wordlist"
 )
@@ -221,24 +222,24 @@ func run(cfgFile string) error {
 
 	nm := netmap.NewService(pool, bus, log, netmap.Config{
 		AllowPrivateNetworks: cfg.NetMap.AllowPrivateNetworks,
-		RequireProjectScope:  cfg.Spider.RequireProjectScope,
 		MaxConcurrentScans:   cfg.NetMap.MaxConcurrentScans,
-	}, func(ctx context.Context, id uuid.UUID) ([]string, error) {
-		p, err := projects.Get(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		return project.AllowedHosts(p.Scopes), nil
 	})
 	if err := nm.RecoverInterrupted(ctx); err != nil {
 		log.Warn("netmap: recover interrupted", zap.Error(err))
+	}
+	subs := subdomain.NewService(pool, bus, log, func(ctx context.Context, id uuid.UUID) ([]string, error) {
+		_, entries, err := wordlists.Entries(ctx, id)
+		return entries, err
+	})
+	if err := subs.RecoverInterrupted(ctx); err != nil {
+		log.Warn("subdomain: recover interrupted", zap.Error(err))
 	}
 
 	srv := &http.Server{
 		Addr: cfg.Server.Addr,
 		Handler: server.New(cfg, log, server.Deps{
 			Pool: pool, Projects: projects, Scans: scans, Endpoints: endpoints, Bus: bus,
-			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc, NetMap: nm,
+			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc, NetMap: nm, Subdomains: subs,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -261,6 +262,7 @@ func run(cfgFile string) error {
 	defer cancel()
 	scans.Shutdown(shutdownCtx)
 	nm.Shutdown(shutdownCtx)
+	subs.Shutdown(shutdownCtx)
 	return srv.Shutdown(shutdownCtx)
 }
 

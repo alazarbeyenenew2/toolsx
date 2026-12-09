@@ -29,54 +29,57 @@ import (
 	"wsw/internal/report"
 	"wsw/internal/scan"
 	"wsw/internal/spider"
+	"wsw/internal/subdomain"
 	"wsw/internal/testbench"
 	"wsw/internal/wordlist"
 )
 
 type Server struct {
-	cfg       config.Config
-	log       *zap.Logger
-	pool      *pgxpool.Pool
-	projects  *project.Service
-	scans     *scan.Manager
-	endpoints *endpoint.Service
-	bus       *event.Bus
-	ca        *proxy.CA
-	wordlists *wordlist.Service
-	px        *proxy.Proxy
-	history   *history.Service
-	repeater  *repeater.Service
-	report    *report.Service
-	intruder  *intruder.Service
-	testbench *testbench.Service
-	apk       *apk.Service
-	pcap      *pcap.Service
-	netmap    *netmap.Service
+	cfg        config.Config
+	log        *zap.Logger
+	pool       *pgxpool.Pool
+	projects   *project.Service
+	scans      *scan.Manager
+	endpoints  *endpoint.Service
+	bus        *event.Bus
+	ca         *proxy.CA
+	wordlists  *wordlist.Service
+	px         *proxy.Proxy
+	history    *history.Service
+	repeater   *repeater.Service
+	report     *report.Service
+	intruder   *intruder.Service
+	testbench  *testbench.Service
+	apk        *apk.Service
+	pcap       *pcap.Service
+	netmap     *netmap.Service
+	subdomains *subdomain.Service
 }
 
 // Deps groups the services the HTTP layer uses.
 type Deps struct {
-	Pool      *pgxpool.Pool
-	Projects  *project.Service
-	Scans     *scan.Manager
-	Endpoints *endpoint.Service
-	Bus       *event.Bus
-	CA        *proxy.CA
-	Wordlists *wordlist.Service
-	Proxy     *proxy.Proxy
-	History   *history.Service
-	Repeater  *repeater.Service
-	Report    *report.Service
-	Intruder  *intruder.Service
-	Testbench *testbench.Service
-	APK       *apk.Service
-	PCAP      *pcap.Service
-	NetMap    *netmap.Service
+	Pool       *pgxpool.Pool
+	Projects   *project.Service
+	Scans      *scan.Manager
+	Endpoints  *endpoint.Service
+	Bus        *event.Bus
+	CA         *proxy.CA
+	Wordlists  *wordlist.Service
+	Proxy      *proxy.Proxy
+	History    *history.Service
+	Repeater   *repeater.Service
+	Report     *report.Service
+	Intruder   *intruder.Service
+	Testbench  *testbench.Service
+	APK        *apk.Service
+	PCAP       *pcap.Service
+	NetMap     *netmap.Service
+	Subdomains *subdomain.Service
 }
 
 func New(cfg config.Config, log *zap.Logger, d Deps) *Server {
 	return &Server{cfg: cfg, log: log, pool: d.Pool, projects: d.Projects, scans: d.Scans, endpoints: d.Endpoints, bus: d.Bus,
-		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP, netmap: d.NetMap}
+		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP, netmap: d.NetMap, subdomains: d.Subdomains}
 }
 
 // Handler builds the HTTP router.
@@ -197,6 +200,12 @@ func (s *Server) Handler() http.Handler {
 	api.GET("/netmap/:id", s.getNetmap)
 	api.POST("/netmap/:id/stop", s.stopNetmap)
 	api.DELETE("/netmap/:id", s.deleteNetmap)
+
+	api.GET("/projects/:id/subdomains", s.listSubdomains)
+	api.POST("/projects/:id/subdomains", s.startSubdomains)
+	api.GET("/subdomains/:id", s.getSubdomains)
+	api.POST("/subdomains/:id/stop", s.stopSubdomains)
+	api.DELETE("/subdomains/:id", s.deleteSubdomains)
 
 	api.GET("/report/vuln-types", s.vulnTypes)
 	api.GET("/projects/:id/findings", s.listFindings)
