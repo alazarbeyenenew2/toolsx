@@ -21,6 +21,14 @@
   --color-bad: #f87171;
   --color-info: #60a5fa;
   --color-redirect: #a78bfa;
+  /* ink scale — used by the Binary Explorer tool (ported) */
+  --color-ink-950: #05070d;
+  --color-ink-900: #0a0f1c;
+  --color-ink-850: #0e1526;
+  --color-ink-800: #121b30;
+  --color-ink-700: #1b2742;
+  --color-ink-600: #283756;
+  --color-ink-500: #3a4b70;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -76,3 +84,21 @@ body {
   color: var(--color-accent) !important;
   border-radius: 2px;
 }
+
+/* Binary Explorer component classes (ported from the standalone tool). The names
+   do not collide with the ToolsX design system, which uses the semantic tokens above. */
+.panel { border-radius: 0.75rem; border: 1px solid color-mix(in oklab, var(--color-ink-600) 60%, transparent); background: color-mix(in oklab, var(--color-ink-900) 80%, transparent); backdrop-filter: blur(2px); }
+.panel-inner { border-radius: 0.5rem; border: 1px solid color-mix(in oklab, var(--color-ink-600) 50%, transparent); background: color-mix(in oklab, var(--color-ink-850) 80%, transparent); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; border-radius: 0.375rem; border: 1px solid color-mix(in oklab, var(--color-ink-500) 70%, transparent); background: var(--color-ink-800); padding: 0.375rem 0.75rem; font-size: 0.875rem; font-weight: 500; color: var(--color-fg); transition: all .12s; }
+.btn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--color-accent) 60%, transparent); background: var(--color-ink-700); color: #fff; }
+.btn:disabled { cursor: not-allowed; opacity: .4; }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 60%, transparent); }
+.btn-primary { border-color: color-mix(in oklab, var(--color-accent) 70%, transparent); background: color-mix(in oklab, var(--color-accent) 20%, transparent); color: var(--color-accent); }
+.btn-primary:hover:not(:disabled) { background: color-mix(in oklab, var(--color-accent) 30%, transparent); color: #eafffb; }
+.btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+.input { border-radius: 0.375rem; border: 1px solid color-mix(in oklab, var(--color-ink-500) 70%, transparent); background: color-mix(in oklab, var(--color-ink-950) 80%, transparent); padding: 0.375rem 0.625rem; font-family: var(--font-mono); font-size: 0.875rem; color: var(--color-fg); }
+.input::placeholder { color: var(--color-faint); }
+.input:focus { border-color: var(--color-accent); outline: none; box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 50%, transparent); }
+.label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); }
+.chip { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 9999px; border: 1px solid; padding: 0.125rem 0.5rem; font-size: 11px; font-weight: 500; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-ink-600) transparent; }

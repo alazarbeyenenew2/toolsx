@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
 
+	"wsw/internal/aiassist"
 	"wsw/internal/apk"
 	"wsw/internal/config"
 	"wsw/internal/endpoint"
@@ -54,6 +55,7 @@ type Server struct {
 	pcap       *pcap.Service
 	netmap     *netmap.Service
 	subdomains *subdomain.Service
+	ai         *aiassist.Service
 }
 
 // Deps groups the services the HTTP layer uses.
@@ -75,11 +77,12 @@ type Deps struct {
 	PCAP       *pcap.Service
 	NetMap     *netmap.Service
 	Subdomains *subdomain.Service
+	AI         *aiassist.Service
 }
 
 func New(cfg config.Config, log *zap.Logger, d Deps) *Server {
 	return &Server{cfg: cfg, log: log, pool: d.Pool, projects: d.Projects, scans: d.Scans, endpoints: d.Endpoints, bus: d.Bus,
-		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP, netmap: d.NetMap, subdomains: d.Subdomains}
+		ca: d.CA, wordlists: d.Wordlists, px: d.Proxy, history: d.History, repeater: d.Repeater, report: d.Report, intruder: d.Intruder, testbench: d.Testbench, apk: d.APK, pcap: d.PCAP, netmap: d.NetMap, subdomains: d.Subdomains, ai: d.AI}
 }
 
 // Handler builds the HTTP router.
@@ -206,6 +209,9 @@ func (s *Server) Handler() http.Handler {
 	api.GET("/subdomains/:id", s.getSubdomains)
 	api.POST("/subdomains/:id/stop", s.stopSubdomains)
 	api.DELETE("/subdomains/:id", s.deleteSubdomains)
+
+	api.GET("/ai/providers", s.aiProviders)
+	api.POST("/ai/chat", s.aiChat)
 
 	api.GET("/report/vuln-types", s.vulnTypes)
 	api.GET("/projects/:id/findings", s.listFindings)

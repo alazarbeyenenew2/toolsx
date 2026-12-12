@@ -20,6 +20,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
+	"wsw/internal/aiassist"
 	"wsw/internal/apk"
 	"wsw/internal/config"
 	"wsw/internal/endpoint"
@@ -244,6 +245,7 @@ func run(cfgFile string) error {
 		Handler: server.New(cfg, log, server.Deps{
 			Pool: pool, Projects: projects, Scans: scans, Endpoints: endpoints, Bus: bus,
 			CA: ca, Wordlists: wordlists, Proxy: px, History: hist, Repeater: rep, Report: findings, Intruder: intr, Testbench: tb, APK: apkSvc, PCAP: pcapSvc, NetMap: nm, Subdomains: subs,
+			AI: aiassist.NewService(aiassist.ProvidersFromConfig(cfg), cfg.AI.MaxTokens),
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

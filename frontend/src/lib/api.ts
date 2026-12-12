@@ -14,6 +14,7 @@ import type {
 } from './intruderTypes'
 import type { LiveEnv, LiveInfo, LiveOptions, LiveView, PcapCapture, PcapPacketDetail, PcapStream, PcapTraffic } from './pcapTypes'
 import type { NetDefaults, NetScan, NetScanCreate, SubScan, SubScanCreate } from './netmapTypes'
+import type { AiChatRequest, AiProvider, AiResult } from './aiTypes'
 import { useAppStore } from '@/store/app'
 
 export class ApiError extends Error {
@@ -105,6 +106,10 @@ export const api = {
   getSubdomains: (id: string) => request<SubScan>(`/subdomains/${id}`),
   stopSubdomains: (id: string) => request<void>(`/subdomains/${id}/stop`, { method: 'POST' }),
   deleteSubdomains: (id: string) => request<void>(`/subdomains/${id}`, { method: 'DELETE' }),
+
+  aiProviders: () => request<{ items: AiProvider[] }>('/ai/providers').then((r) => r.items),
+  aiChat: (body: AiChatRequest, signal?: AbortSignal) =>
+    request<{ results: AiResult[] }>('/ai/chat', { method: 'POST', body: JSON.stringify(body), signal }).then((r) => r.results),
   listPcap: (projectId: string) => request<{ items: PcapCapture[] }>(`/projects/${projectId}/pcap`).then((r) => r.items),
   getPcap: (id: string) => request<PcapCapture>(`/pcap/${id}`),
   deletePcap: (id: string) => request<void>(`/pcap/${id}`, { method: 'DELETE' }),

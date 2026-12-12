@@ -49,6 +49,21 @@ services:
       # interfaces instead, or set false to turn the feature off.
       WSW_PCAP_LIVE_CAPTURE: ${WSW_PCAP_LIVE_CAPTURE:-true}
       WSW_NETMAP_ALLOW_PRIVATE_NETWORKS: ${WSW_NETMAP_ALLOW_PRIVATE_NETWORKS:-true}
+      # AI Assistant providers (see .env.example). Ollama on the host:
+      # WSW_AI_OLLAMA_URL=http://host.docker.internal:11434
+      WSW_AI_OLLAMA_URL: ${WSW_AI_OLLAMA_URL:-}
+      WSW_AI_OLLAMA_MODELS: ${WSW_AI_OLLAMA_MODELS:-}
+      WSW_AI_OPENAI_API_KEY: ${WSW_AI_OPENAI_API_KEY:-}
+      WSW_AI_OPENAI_MODELS: ${WSW_AI_OPENAI_MODELS:-}
+      WSW_AI_ANTHROPIC_API_KEY: ${WSW_AI_ANTHROPIC_API_KEY:-}
+      WSW_AI_ANTHROPIC_MODELS: ${WSW_AI_ANTHROPIC_MODELS:-}
+      WSW_AI_OPENROUTER_API_KEY: ${WSW_AI_OPENROUTER_API_KEY:-}
+      WSW_AI_OPENROUTER_MODELS: ${WSW_AI_OPENROUTER_MODELS:-}
+      WSW_AI_CUSTOM_NAME: ${WSW_AI_CUSTOM_NAME:-Custom}
+      WSW_AI_CUSTOM_BASE_URL: ${WSW_AI_CUSTOM_BASE_URL:-}
+      WSW_AI_CUSTOM_API_KEY: ${WSW_AI_CUSTOM_API_KEY:-}
+      WSW_AI_CUSTOM_MODELS: ${WSW_AI_CUSTOM_MODELS:-}
+      WSW_AI_MAX_TOKENS: ${WSW_AI_MAX_TOKENS:-4096}
     volumes:
       - appdata:/app/data
     cap_add:

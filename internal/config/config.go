@@ -65,6 +65,33 @@ type Config struct {
 		AllowPrivateNetworks bool `mapstructure:"allow_private_networks"`
 		MaxConcurrentScans   int  `mapstructure:"max_concurrent_scans"`
 	} `mapstructure:"netmap"`
+	// AI configures the AI Assistant's model providers. A provider appears in
+	// the UI only when its key (or, for local servers, its URL) is set. Empty
+	// model lists are discovered from the provider's /models endpoint.
+	AI struct {
+		MaxTokens int `mapstructure:"max_tokens"`
+
+		OpenAIAPIKey  string `mapstructure:"openai_api_key"`
+		OpenAIBaseURL string `mapstructure:"openai_base_url"`
+		OpenAIModels  string `mapstructure:"openai_models"`
+
+		AnthropicAPIKey  string `mapstructure:"anthropic_api_key"`
+		AnthropicBaseURL string `mapstructure:"anthropic_base_url"`
+		AnthropicModels  string `mapstructure:"anthropic_models"`
+
+		OpenRouterAPIKey string `mapstructure:"openrouter_api_key"`
+		OpenRouterModels string `mapstructure:"openrouter_models"`
+
+		// OllamaURL is the Ollama server root, e.g. http://127.0.0.1:11434.
+		OllamaURL    string `mapstructure:"ollama_url"`
+		OllamaModels string `mapstructure:"ollama_models"`
+
+		// Custom is any OpenAI-compatible server (LM Studio, vLLM, llama.cpp…).
+		CustomName    string `mapstructure:"custom_name"`
+		CustomBaseURL string `mapstructure:"custom_base_url"`
+		CustomAPIKey  string `mapstructure:"custom_api_key"`
+		CustomModels  string `mapstructure:"custom_models"`
+	} `mapstructure:"ai"`
 }
 
 // Load reads configuration. file may be empty.
@@ -90,6 +117,15 @@ func Load(file string) (Config, error) {
 	v.SetDefault("pcap.live_capture", true)
 	v.SetDefault("netmap.allow_private_networks", true)
 	v.SetDefault("netmap.max_concurrent_scans", 2)
+	v.SetDefault("ai.max_tokens", 4096)
+	for _, k := range []string{"openai_api_key", "openai_models", "anthropic_api_key", "anthropic_models",
+		"openrouter_api_key", "openrouter_models", "ollama_url", "ollama_models",
+		"custom_base_url", "custom_api_key", "custom_models"} {
+		v.SetDefault("ai."+k, "")
+	}
+	v.SetDefault("ai.openai_base_url", "https://api.openai.com/v1")
+	v.SetDefault("ai.anthropic_base_url", "https://api.anthropic.com/v1")
+	v.SetDefault("ai.custom_name", "Custom")
 
 	v.SetEnvPrefix("WSW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
